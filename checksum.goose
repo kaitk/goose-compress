@@ -22,8 +22,8 @@ fn crc_table() -> u32[4096] {
 }
 
 // shim/crc32.c: the CPU's carryless multiply, which Goose lacks.
-extern "gc_crc_instructions" fn crc_instructions() -> bool;
-extern "gc_crc32_clmul" fn crc32_clmul(crc: u32, data: const u8[:]) -> u32;
+extern fn crc_instructions() -> bool = "gc_crc_instructions";
+extern fn crc32_clmul(crc: u32, data: const u8[:]) -> u32 = "gc_crc32_clmul";
 
 // From 64 bytes, on a CPU with a carryless multiply, the shim folds the
 // whole 16-byte blocks, and the tables take the rest.

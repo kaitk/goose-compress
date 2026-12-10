@@ -178,8 +178,8 @@ fn match_fast(z: Lz&, out: u8[>..]&, end: i64) {
 // the block's symbol count and extra bits, as in Lz.
 struct Fast { fill: i64, end: i64, pos: i64, nsym: i64, extra: i64, base: u32 }
 
-extern "gc_match_fast" fn match_fast_c(win: const u8[:], head: u32[:], syms: u32[:], lfreq: u32[:],
-                                       dfreq: u32[:], f: Fast&);
+extern fn match_fast_c(win: const u8[:], head: u32[:], syms: u32[:], lfreq: u32[:],
+                       dfreq: u32[:], f: Fast&) = "gc_match_fast";
 
 // Levels 2 to 9: searches along the hash chains, and at a lazy level takes a
 // literal where the match one or two positions on is better. Every position
@@ -502,8 +502,8 @@ fn put_syms(z: Lz&, out: u8[>..]&, syms: const u32[:], lit: Huff&, dist: Huff&) 
 // the bytes the last call wrote.
 struct BitState { bits: u64, nbits: i64, next: i64, out: i64 }
 
-extern "gc_put_syms" fn put_syms_c(buf: u8[:], syms: const u32[:], lit: const Huff&, dist: const Huff&,
-                                   w: BitState&) -> bool;
+extern fn put_syms_c(buf: u8[:], syms: const u32[:], lit: const Huff&, dist: const Huff&,
+                     w: BitState&) -> bool = "gc_put_syms";
 
 // The bit writers' buffers append once they hold this many bytes.
 let STAGE = 4096;
