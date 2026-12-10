@@ -31,11 +31,11 @@ Exact hardware, OS, compiler, and library versions for measured runs belong in
 
 ## Set up the Goose compiler
 
-The scripts use the Goose release pinned in `scripts/goose.sh` (`v2026.4`, 2026-11-14)
+The scripts use the Goose release pinned in `scripts/goose.sh` (`v2026.6`, 2026-12-08)
 unless told otherwise. The first script that needs the compiler downloads the release's
 archive for the platform from
 [the releases page](https://github.com/aardappel/goose/releases), checks its SHA-256,
-and unpacks it into `build/goose-v2026.4-<platform>/`; later runs reuse it. Run
+and unpacks it into `build/goose-v2026.6-<platform>/`; later runs reuse it. Run
 `scripts/goose.sh` to fetch it and print the compiler's path. The release needs the Xcode
 command line tools on macOS and the C library's headers on Linux
 ([Goose's README](https://github.com/aardappel/goose#install-a-release)). Linux on arm64
