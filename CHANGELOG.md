@@ -3,6 +3,14 @@
 What each tag adds. Earlier tags are described by their commits and
 [results history](docs/results-history.md).
 
+## v0.1.5 (2026-12-10)
+
+- Builds with Goose `v2026.6` without warnings: `copy_from` for `copy_into`, and each
+  `extern fn` names its C symbol after the signature.
+- Licensed under MIT or Apache-2.0.
+
+The API and the output are v0.1.4's.
+
 ## v0.1.4 (2026-10-23)
 
 - DEFLATE level 1's matcher and the symbol coder every level writes blocks with are C,
