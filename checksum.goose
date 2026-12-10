@@ -193,7 +193,7 @@ fn xxh64_update(x: Xxh64&, data: const u8[:]) {
     var at = 0;
     if x.nbuf > 0 {
         at = min(32 - x.nbuf, data.len);
-        copy_into(x.buf[x.nbuf..x.nbuf + at], data[..at]);
+        copy_from(x.buf[x.nbuf..x.nbuf + at], data[..at]);
         x.nbuf += at;
         guard x.nbuf == 32 else { return; }
         let b = x.buf;
@@ -203,7 +203,7 @@ fn xxh64_update(x: Xxh64&, data: const u8[:]) {
     let whole = (data.len - at) & ~31;
     xxh64_stripes(x, data[at..at + whole]);
     at += whole;
-    copy_into(x.buf[..data.len - at], data[at..]);
+    copy_from(x.buf[..data.len - at], data[at..]);
     x.nbuf = data.len - at;
 }
 

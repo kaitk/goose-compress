@@ -156,7 +156,7 @@ fn plan_huff_desc(l: ZstdLits&, top: i64, maxbits: i64) -> bool {
     let fse = put_weights_fse(ws, b) && b.o < 128 && (l.ndesc == 0 || 1 + b.o < l.ndesc);
     if fse {
         l.desc[0] = b.o as! u8;
-        copy_into(l.desc[1..1 + b.o], b.buf[..b.o]);
+        copy_from(l.desc[1..1 + b.o], b.buf[..b.o]);
         l.ndesc = 1 + b.o;
     }
     guard l.ndesc > 0 else { return false; }

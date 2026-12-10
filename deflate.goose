@@ -118,7 +118,7 @@ fn lz_write(z: Lz&, data: const u8[:], out: u8[>..]&) {
     var at = 0;
     while at < data.len {
         let take = min(WIN_SIZE - z.fill, data.len - at);
-        copy_into(z.win[z.fill..z.fill + take], data[at..at + take]);
+        copy_from(z.win[z.fill..z.fill + take], data[at..at + take]);
         z.fill += take;
         at += take;
         lz_match(z, out, false);
@@ -370,7 +370,7 @@ fn add_match(z: Lz&, out: u8[>..]&, dist: i64, len: i64) {
 fn slide(z: Lz&, out: u8[>..]&) {
     if z.block_start < WSIZE { end_block(z, out, false); }
     let keep = z.fill - WSIZE;
-    copy_into(z.win[..keep], z.win[WSIZE..z.fill]);
+    copy_from(z.win[..keep], z.win[WSIZE..z.fill]);
     z.fill = keep;
     z.pos -= WSIZE;
     z.block_start -= WSIZE;
@@ -549,8 +549,8 @@ fn plan_header(lit: Huff&, dist: Huff&, hd: Header&) -> i64 {
     hd.hdist = DIST_CODES;
     while hd.hdist > 1 && dist.len[hd.hdist - 1] == 0 { hd.hdist--; }
     var lens: u8[LIT_CODES + DIST_CODES] = [0; LIT_CODES + DIST_CODES];
-    copy_into(lens[..hd.hlit], lit.len[..hd.hlit]);
-    copy_into(lens[hd.hlit..hd.hlit + hd.hdist], dist.len[..hd.hdist]);
+    copy_from(lens[..hd.hlit], lit.len[..hd.hlit]);
+    copy_from(lens[hd.hlit..hd.hlit + hd.hdist], dist.len[..hd.hdist]);
     let all = lens[..hd.hlit + hd.hdist];
 
     // Runs may cross from the literal/length lengths into the distance ones.

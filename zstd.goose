@@ -141,7 +141,7 @@ fn write(e: ZstdEncoder&, data: const u8[:], out: u8[>..]&) {
     while at < data.len {
         if e.fill == ZSTD_WIN_SIZE { zstd_slide(e); }
         let take = min(ZSTD_WIN_SIZE - e.fill, data.len - at);
-        copy_into(e.win[e.fill..e.fill + take], data[at..at + take]);
+        copy_from(e.win[e.fill..e.fill + take], data[at..at + take]);
         e.fill += take;
         at += take;
         while e.fill - e.pos > ZSTD_BLOCK_MAX {
@@ -186,7 +186,7 @@ fn zstd_slide(e: ZstdEncoder&) {
     let shift = e.pos - ZSTD_WINDOW;
     assert(shift >= ZSTD_SLIDE);
     let keep = e.fill - shift;
-    copy_into(e.win[..keep], e.win[shift..e.fill]);
+    copy_from(e.win[..keep], e.win[shift..e.fill]);
     e.fill = keep;
     e.pos -= shift;
     e.base += shift;
@@ -430,7 +430,7 @@ inline fn zstd_match_len(win: const u8[:], a: i64, b: i64, most: i64) -> i64 {
 
 // Stores a sequence: the literals win[from..from + lits], then a match.
 fn zstd_seq(e: ZstdEncoder&, from: i64, lits: i64, dist: i64, len: i64) {
-    copy_into(e.lits[e.nlit..e.nlit + lits], e.win[from..from + lits]);
+    copy_from(e.lits[e.nlit..e.nlit + lits], e.win[from..from + lits]);
     e.nlit += lits;
     e.seqs[e.nseq] = lits as! u64 | (len as! u64) << 20 | (dist as! u64) << 40;
     e.nseq++;
@@ -448,7 +448,7 @@ fn zstd_block(e: ZstdEncoder&, out: u8[>..]&, start: i64, end: i64, last: bool) 
         let seqs = e.seqs[..e.nseq];
         // The literals after the last match.
         let nl = data.len - e.matched;
-        copy_into(e.lits[e.nlit..nl], data[data.len - (nl - e.nlit)..]);
+        copy_from(e.lits[e.nlit..nl], data[data.len - (nl - e.nlit)..]);
         let lits = e.lits[..nl];
         var l = ZstdLits { .. };
         plan_literals(lits, l);
