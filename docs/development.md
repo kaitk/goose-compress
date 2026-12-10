@@ -220,8 +220,9 @@ gzip -dc out.gz
 `.github/workflows/ci.yml` runs on GitHub Actions. On a push to `main`, nightly, and by
 manual dispatch (`gh workflow run CI`), it runs `scripts/test.sh` on Ubuntu 26.04,
 macOS 26 (arm64), and Windows Server 2025 in Git Bash, each with Python 3.14 from
-`actions/setup-python` for `compression.zstd`, the `zstd` command from the OS's package
-manager, and the C compiler `goose build` finds there. A pull request gets only
+`actions/setup-python` for `compression.zstd`, and the C compiler `goose build` finds
+there. The `zstd` command comes from apt on Linux and Chocolatey on Windows; the macOS
+image has it. A pull request gets only
 `test/run_tests.py` on Linux. The runners fetch Goose through `scripts/goose.sh`, and
 cache it under a key made from that script's hash, so moving the pin needs no change to
 the workflow. The Windows runner checks out with `core.autocrlf` off, so the files are
