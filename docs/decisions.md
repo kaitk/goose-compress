@@ -269,10 +269,14 @@ users, is [architecture](architecture.md). Measurements are recorded in
   independent of how its input was split (task 001 step 4, 2026-10-12).
 - **Bits go out 8 bytes at a time.** Between calls the writer holds fewer than 32
   bits and appends 32 at once. A block's symbols are coded into a 4 KB buffer in the
-  encoder, 8 bytes stored per symbol, and appended to the output as it fills; growing
-  the output first and shrinking it after would make `compress` a function that
-  shrinks its `out`, which bars callers from holding slices of it (task 001 step 4,
-  2026-10-12).
+  encoder, 8 bytes stored per match or per run of up to 3 literals, and appended to
+  the output as it fills; growing the output first and shrinking it after would make
+  `compress` a function that shrinks its `out`, which bars callers from holding
+  slices of it (task 001 step 4, 2026-10-12). Batching the literals took 0 to 2
+  percent off the 4 to 8 KB JSON bodies with GCC and 2 to 4 with clang on an M1 Pro;
+  libdeflate's 4 a store, which needs literal codes of at most 14 bits, measured no
+  better there than 3, which any code allows (2026-12-11,
+  [results](results-history.md#task-005-literals-batched-in-the-symbol-coder)).
 - **CRC-32 by slice-by-16**, from a 16 KB table: 2.8 GB/s on an M1 Pro, against 346
   MB/s a byte at a time and 1.8 GB/s by slice-by-8. The libraries' carryless multiply
   is out of Goose's reach

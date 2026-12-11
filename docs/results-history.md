@@ -1384,6 +1384,44 @@ symbol's kind; `gc_put_syms` stores after every symbol and branches on each. Mat
 is next, about 0.5 µs, then the window copy and CRC-32, 0.4 µs together; the Huffman
 phase is 0.2 µs faster than libdeflate's.
 
+### Task 005: literals batched in the symbol coder
+
+2026-12-11, branch `compress-speed`: `gc_put_syms` adds up to 3 literals in a row to
+its 64-bit buffer before it stores, where it stored after each symbol, against
+`8c87c35`. The symbols keep their `u32` layout and the matcher is unchanged. Holding
+fewer than 8 bits, the buffer takes 3 literal codes of up to 15 bits; the 4 libdeflate
+packs need codes of at most 14. A variant that took 4 when the block's literal codes
+were all at most 14 bits, checked once a call, and 3 otherwise, two copies of the loop,
+was measured in the same runs. All three give the same bytes, also with the variant
+forced to 3. Goose `v2026.6`, macOS 27.2.1, the wrappers above, `bench/compare.sh`
+with `ROUNDS=5`, in µs a call. Two runs: the first `LEVELS="1 2 6"`, GCC at a load of
+4.1 to 6.5 and clang at 4.4 to 11.8; the second `LEVELS="1 2"` on the three larger
+bodies, GCC at 6.8 to 8.5 and clang at 6.5 to 7.3, after the slash:
+
+| Body | Level | GCC `8c87c35` | GCC 3 | GCC 4 | clang `8c87c35` | clang 3 | clang 4 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `small100` | 1 | 1.81 | 1.78 | 1.77 | 1.65 | 1.62 | 1.59 |
+| `small100` | 2 | 2.09 | 2.06 | 2.05 | 1.90 | 1.86 | 1.84 |
+| `small100` | 6 | 2.06 | 2.01 | 2.01 | 1.86 | 1.82 | 1.80 |
+| `json25` | 1 | 9.02 / 8.96 | 8.89 / 8.94 | 8.96 / 8.89 | 8.60 / 8.54 | 8.22 / 8.26 | 8.18 / 8.18 |
+| `json25` | 2 | 9.82 / 9.87 | 9.78 / 9.69 | 9.78 / 9.69 | 9.16 / 9.21 | 8.90 / 8.77 | 8.81 / 8.76 |
+| `json25` | 6 | 19.45 | 19.36 | 19.36 | 17.88 | 17.64 | 17.49 |
+| `json40` | 1 | 12.66 / 12.66 | 12.58 / 12.56 | 12.58 / 12.56 | 12.22 / 12.12 | 11.73 / 11.86 | 11.77 / 11.69 |
+| `json40` | 2 | 12.87 / 12.85 | 12.84 / 12.74 | 12.78 / 12.73 | 12.03 / 12.06 | 11.67 / 11.70 | 11.56 / 11.61 |
+| `json40` | 6 | 30.88 | 30.77 | 30.59 | 27.49 | 27.20 | 27.20 |
+| `json50` | 1 | 15.23 / 15.14 | 15.16 / 15.11 | 15.03 / 15.02 | 14.42 / 14.52 | 14.08 / 14.08 | 13.90 / 14.03 |
+| `json50` | 2 | 14.93 / 14.92 | 14.93 / 14.85 | 14.91 / 14.83 | 14.24 / 14.24 | 13.79 / 13.70 | 13.46 / 13.52 |
+| `json50` | 6 | 39.04 | 39.03 | 39.67 | 35.17 | 34.42 | 34.29 |
+
+3 literals take 0 to 2 percent off the JSON bodies with GCC and 2 to 4 percent with
+clang, in every cell at levels 1 and 2 of both runs. 4 gave GCC the same within 1 percent, and clang up to 1
+percent more, for a second copy of the loop and a scan of the literal lengths at each
+call. Kept with 3 ([decisions](decisions.md#settled)). A first form that tested 4
+symbols at once with one branch and coded them in a loop of the group's size, a
+variable, cost GCC 1 to 2 percent and gained clang nothing (`LEVELS="1 2 6"`, load 5.5
+to 7.7).
+
+## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,
   AVX2 and no AVX-512), 32 GB, Windows 11 Pro 10.0.26200.

@@ -309,12 +309,26 @@ bool gc_put_syms(gc_out buf_s, gc_const_u32s syms_s, const gc_huff *lit, const g
         nbits -= 8;
     }
     const gc_u32 *syms = syms_s.data;
+    const int64_t n = syms_s.len;
     int64_t k = st->next;
-    for (; k < syms_s.len && o < STAGE; k++) {
-        uint32_t s = syms[k];
+    while (k < n && o < STAGE) {
+        uint32_t s = syms[k++];
         if (s < 256) {
+            /* Fewer than 8 bits are held here, so up to 3 literals of up to 15
+               bits go in before a store. 4, when no literal code passes 14
+               bits, measured no faster. */
             bits |= (uint64_t)lit->code[s] << nbits;
             nbits += lit->len[s];
+            if (k < n && (s = syms[k]) < 256) {
+                k++;
+                bits |= (uint64_t)lit->code[s] << nbits;
+                nbits += lit->len[s];
+                if (k < n && (s = syms[k]) < 256) {
+                    k++;
+                    bits |= (uint64_t)lit->code[s] << nbits;
+                    nbits += lit->len[s];
+                }
+            }
         } else {
             uint32_t x = s & 0xff, lc, lbits, d = (s >> 8) - 1, dc, dbits;
             len_sym(x, &lc, &lbits);
