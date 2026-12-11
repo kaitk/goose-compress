@@ -29,12 +29,19 @@ struct Huff {
 // complete again. The lengths then go out in order, longest to the least
 // frequent symbol.
 fn huff_build(freq: const u32[:], h: Huff&, limit: i64) {
-    huff_lengths(freq, h, limit);
-    huff_codes(h, freq.len);
+    var count: i64[16] = [0; 16];
+    lengths(freq, h, limit, count);
+    codes(h, freq.len, count);
 }
 
 // Sets h.len as huff_build does, and leaves h.code alone.
 fn huff_lengths(freq: const u32[:], h: Huff&, limit: i64) {
+    var count: i64[16] = [0; 16];
+    lengths(freq, h, limit, count);
+}
+
+// huff_lengths, adding to count[l] the number of codes of length l.
+fn lengths(freq: const u32[:], h: Huff&, limit: i64, count: i64[16]&) {
     assert(freq.len <= HUFF_MAX && limit <= 15);
     for i in HUFF_MAX { h.len[i] = 0; }
     // Each used symbol as its frequency above bit 9 and the symbol below, so
@@ -51,6 +58,7 @@ fn huff_lengths(freq: const u32[:], h: Huff&, limit: i64) {
         let s = if n == 1 { (keys[0] & 511) as! i64 } else { 0 };
         h.len[s] = 1;
         h.len[if s == 0 { 1 } else { 0 }] = 1;
+        count[1] += 2;
         return;
     }
     sort(keys[..n]);
@@ -88,7 +96,6 @@ fn huff_lengths(freq: const u32[:], h: Huff&, limit: i64) {
     }
 
     // The number of leaves at each depth, those past the limit counted at it.
-    var count: i64[16] = [0; 16];
     var avail = 1;
     var depth = 0;
     root = n - 2;
@@ -132,11 +139,11 @@ fn huff_lengths(freq: const u32[:], h: Huff&, limit: i64) {
 // of one length are consecutive in symbol order and shorter codes come first.
 // Symbols from nsym on have no code.
 fn huff_codes(h: Huff&, nsym: i64 = HUFF_MAX) {
-    let lens = h.len[..nsym];
     // Two counts, taking turns, so a run of one length doesn't make each
     // increment wait for the one before.
-    var c0: u32[16] = [0; 16];
-    var c1: u32[16] = [0; 16];
+    var c0: i64[16] = [0; 16];
+    var c1: i64[16] = [0; 16];
+    let lens = h.len[..nsym];
     var i = 0;
     while i + 2 <= lens.len {
         c0[lens[i] & 15]++;
@@ -144,12 +151,18 @@ fn huff_codes(h: Huff&, nsym: i64 = HUFF_MAX) {
         i += 2;
     }
     if i < lens.len { c0[lens[i] & 15]++; }
-    c0[0] = 0;
-    c1[0] = 0;
+    for b in 16 { c0[b] += c1[b]; }
+    codes(h, nsym, c0);
+}
+
+// Sets the codes of h.len[..nsym], whose lengths count holds: count[l] is the
+// number of codes of length l, from 1 on.
+fn codes(h: Huff&, nsym: i64, count: const i64[16]&) {
+    let lens = h.len[..nsym];
     var next: u32[16] = [0; 16];
     var code: u32 = 0;
-    for b in 1..16 {
-        code = (code + c0[b - 1] + c1[b - 1]) << 1;
+    for b in 2..16 {
+        code = (code + count[b - 1] as! u32) << 1;
         next[b] = code;
     }
     for n, s in lens {
