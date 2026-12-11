@@ -1603,6 +1603,50 @@ level 1 now gives level 2's sizes: a run of 300,000 `a`s 0.00460 of its input ag
 0.4218 against 0.3601. Level 1 takes level 2's limits for those three. Kept
 ([decisions](decisions.md#settled)).
 
+### Task 005: v0.1.6 against v0.1.5
+
+2026-12-11, the tag `v0.1.5` against `compress-speed` at the change above, the
+release's code, Goose `v2026.6`, macOS 27.2.1, the wrappers above. The bodies as in the
+last section, 5 alternating rounds, in µs a call, GCC at a load of 4.5 to 5.7 and clang
+at 4.1 to 4.5:
+
+| Body | Level | GCC `v0.1.5` | GCC now | clang `v0.1.5` | clang now | Bytes `v0.1.5` | Bytes now |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `small100` | 1 | 2.27 | 1.70 | 2.08 | 1.57 | 108 | 108 |
+| `small100` | 2 | 2.49 | 1.75 | 2.29 | 1.60 | 108 | 108 |
+| `small100` | 6 | 2.47 | 1.92 | 2.30 | 1.72 | 108 | 108 |
+| `json25` | 1 | 9.69 | 7.65 | 9.21 | 7.37 | 1,008 | 1,018 |
+| `json25` | 2 | 14.12 | 7.95 | 12.78 | 7.47 | 1,001 | 966 |
+| `json25` | 6 | 20.07 | 19.33 | 18.41 | 17.42 | 938 | 938 |
+| `json40` | 1 | 13.16 | 10.07 | 12.58 | 9.75 | 1,420 | 1,424 |
+| `json40` | 2 | 20.31 | 10.44 | 18.21 | 9.93 | 1,406 | 1,326 |
+| `json40` | 6 | 31.03 | 30.73 | 27.81 | 26.90 | 1,273 | 1,273 |
+| `json50` | 1 | 15.83 | 11.96 | 15.08 | 11.62 | 1,703 | 1,693 |
+| `json50` | 2 | 24.85 | 12.23 | 21.90 | 11.60 | 1,689 | 1,574 |
+| `json50` | 6 | 39.44 | 38.98 | 35.13 | 34.35 | 1,483 | 1,483 |
+
+Silesia by GCC, `bench/bench.goose` built against each, 2 alternating rounds of 3
+runs, the best round's median, load 3.6 to 4.2; the change in output, then MB/s:
+
+| File | Level 1 bytes | Level 1 `v0.1.5` | Level 1 now | Level 2 bytes | Level 2 `v0.1.5` | Level 2 now |
+|---|---:|---:|---:|---:|---:|---:|
+| `dickens` | −0.2% | 171.2 | 116.7 | +1.6% | 97.4 | 108.3 |
+| `mozilla` | +0.9% | 182.0 | 179.1 | +0.7% | 128.2 | 165.5 |
+| `mr` | −0.1% | 238.0 | 177.0 | +1.7% | 137.8 | 166.9 |
+| `nci` | +3.4% | 458.1 | 524.9 | +2.3% | 317.0 | 505.9 |
+| `ooffice` | +0.3% | 127.9 | 112.5 | +0.3% | 88.8 | 102.8 |
+| `osdb` | +0.5% | 206.6 | 226.8 | −1.0% | 143.2 | 228.4 |
+| `reymont` | +0.5% | 204.1 | 159.4 | +2.8% | 125.6 | 150.3 |
+| `samba` | +2.6% | 246.8 | 237.1 | +2.8% | 167.7 | 216.7 |
+| `sao` | −0.7% | 113.3 | 100.6 | +0.3% | 82.6 | 95.8 |
+| `webster` | +1.7% | 193.5 | 151.3 | +2.2% | 119.6 | 138.5 |
+| `x-ray` | −0.3% | 101.6 | 101.4 | −0.4% | 84.7 | 90.3 |
+| `xml` | −4.9% | 345.6 | 366.2 | −2.2% | 227.5 | 335.9 |
+| Total | +0.9% | | | +1.1% | | |
+
+Levels 0 and 3 to 9 and zstd levels 1 and 3 gave `v0.1.5`'s bytes on the first 3 MB
+of `mozilla`, `xml`, and two of the bodies.
+
 ## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,

@@ -3,6 +3,52 @@
 What each tag adds. Earlier tags are described by their commits and
 [results history](docs/results-history.md).
 
+## v0.1.6 (2026-12-11)
+
+Faster DEFLATE for small HTTP responses, such as 4 to 8 KB JSON bodies. On an M1 Pro
+with GCC 16 and Apple clang 21 at `-O3 -mcpu=native`, against v0.1.5, in µs a call on
+the bodies in `bench/json/`:
+
+| Level | `json25` | `json40` | `json50` | Bytes then | Bytes now |
+|---|---:|---:|---:|---:|---:|
+| 1, GCC | 9.69 → 7.65 | 13.16 → 10.07 | 15.83 → 11.96 | 1,008, 1,420, 1,703 | 1,018, 1,424, 1,693 |
+| 1, clang | 9.21 → 7.37 | 12.58 → 9.75 | 15.08 → 11.62 | | |
+| 2, GCC | 14.12 → 7.95 | 20.31 → 10.44 | 24.85 → 12.23 | 1,001, 1,406, 1,689 | 966, 1,326, 1,574 |
+| 2, clang | 12.78 → 7.47 | 18.21 → 9.93 | 21.90 → 11.60 | | |
+| 6, GCC | 20.07 → 19.33 | 31.03 → 30.73 | 39.44 → 38.98 | the same | |
+| 6, clang | 18.41 → 17.42 | 27.81 → 26.90 | 35.13 → 34.35 | the same | |
+
+Level 1 takes 20 to 24 percent less time, level 2 42 to 51 percent with 3 to 7 percent
+fewer bytes, and level 6 1 to 5 percent; the 100-byte body 22 to 30 percent less at
+levels 1, 2, and 6 (load 4.1 to 5.7, the best of 5 alternating rounds;
+[results](docs/results-history.md#task-005-v016-against-v015)).
+
+- Level 1 is zlib's level 2: greedy along the hash chains at depth 8 and nice length
+  16, hashing inside matches of up to 5 bytes, in place of libdeflate's 2-entry hash
+  buckets. Its output on the bodies stays within 1 percent of v0.1.5's. On larger
+  input it trades: on Silesia with GCC it runs 11 to 32 percent slower on six files of
+  twelve and 6 to 15 percent faster on `nci`, `osdb`, and `xml`, with 0.9 percent
+  more output in total, and input that repeats in long runs comes out up to 3.9 times
+  larger ([decisions](docs/decisions.md#settled)).
+- Level 2 is mojo-http's: lazy at depth 4 and nice length 16, hashing inside matches
+  of up to 6 bytes, in place of libdeflate's greedy level 2. On Silesia with GCC it
+  runs 7 to 60 percent faster on every file, with 1.1 percent more output in total.
+- Both matchers are C in `shim/deflate.c`, with the search forced inline and
+  `match_len`'s loops kept scalar under GCC 14 and up, which vectorized them.
+- Blocks cost less to end: the Huffman length pass counts the lengths as it makes
+  them; its scratch, the codes, the header, and the symbol coder's buffer live in the
+  encoder rather than in locals zeroed at each block; and the symbol coder stores up
+  to 3 literals at once. An encoder grows by 10,296 bytes, to 470,702.
+- The window fills and slides with `move_from`, a `memmove`, where GCC copied a byte at
+  a time.
+- Programs built with `goose build --debug` no longer abort at start in zstd's cost
+  table, and the shim reads its `u32` slices at any alignment, so UBSan passes
+  (issue #1). Every test's `-O0` run has Goose's debug checks.
+- GitHub Actions runs the tests on Linux, macOS, and Windows.
+
+Levels 0 and 3 to 9, and zstd, give v0.1.5's output byte for byte. The API is
+v0.1.5's.
+
 ## v0.1.5 (2026-12-10)
 
 - Builds with Goose `v2026.6` without warnings: `copy_from` for `copy_into`, and each

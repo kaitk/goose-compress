@@ -38,7 +38,7 @@ and each block's literals and sequences are coded with tables chosen for it.
 
 ```goose
 import std;
-import compress from "github.com/kaitk/goose-compress@v0.1.5";
+import compress from "github.com/kaitk/goose-compress@v0.1.6";
 
 fn main() {
     var gz: u8[>..] = [];
@@ -60,7 +60,7 @@ fn main() {
 goose build hello.goose
 ```
 
-The tag `v0.1.5` has everything in the tables above. The package needs no other
+The tag `v0.1.6` has everything in the tables above. The package needs no other
 package. Its C, in `shim/`, is built through `compress.build` by the C compiler
 `goose build` already uses, and CPUs without a carryless multiply take CRC-32's Goose
 tables ([decisions](docs/decisions.md)).
