@@ -132,7 +132,9 @@ table with the reason, and return to a release once one includes the fix.
    one at level 3 of 5-byte matches that level 1 misses. Each was checked with
    `zstd -d` and `compression.zstd`. After `reset`, a zstd stream must come out as from
    a new encoder, with no table to repeat, after streams at levels 3 and 1 too; and its
-   bytes don't depend on how its input was split across writes.
+   bytes don't depend on how its input was split across writes. `zstd_debug` runs
+   with Goose's debug checks too: the globals must initialize, and zstd and DEFLATE
+   streams come out as long as without them.
 3. `goose build` of `test/encode.goose` into `build/encode`, a command that compresses
    a file at a level, one-shot or by a plan of writes and flushes.
 4. `scripts/roundtrip.py`: `build/encode` on each input in gzip, zlib, and raw DEFLATE,
@@ -198,7 +200,10 @@ levels, since `-O2` inlines and folds what `-O0` leaves alone, and native C buil
 package as its users do; together they took about 4 s on the M1 Pro (2026-10-15). A
 run passes when its stdout is the `.out` file, and it exits 0. Where
 `test/expected/<name>.aborts` exists, the run must exit nonzero instead, and each
-nonblank line of `test/expected/<name>.stderr` must occur in its stderr. A file with
+nonblank line of `test/expected/<name>.stderr` must occur in its stderr. A test whose
+first line has `runtime-debug`, as Goose's own fixtures mark it, runs again at each
+level with its C built with `GS_DEBUG=1`: the overflow and range checks of
+`goose build --debug`, where an `as` that changes a value aborts. A file with
 `// error: <message>` lines is a fixture that must not compile: `goose --check` must
 exit 1, with each message in its diagnostics. The runner reports every failure, with a
 diff for a changed output, then a count per area, and exits 1 if any test failed; `-v`
