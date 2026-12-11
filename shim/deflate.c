@@ -19,9 +19,12 @@
 #include <intrin.h>
 static inline int gc_ctz64(uint64_t x) { unsigned long i; _BitScanForward64(&i, x); return (int)i; }
 static inline int gc_log2(uint32_t x) { unsigned long i; _BitScanReverse(&i, x); return (int)i; }
+typedef uint32_t gc_u32;
 #else
 #define gc_ctz64(x) __builtin_ctzll(x)
 #define gc_log2(x) (31 - __builtin_clz(x))
+/* Goose's data is packed, so a u32 slice can start at any address. */
+typedef uint32_t gc_u32 __attribute__((aligned(1)));
 #endif
 
 #define WSIZE 32768
@@ -36,8 +39,8 @@ static inline int gc_log2(uint32_t x) { unsigned long i; _BitScanReverse(&i, x);
 
 #pragma pack(push, 1)
 typedef struct { const uint8_t *data; int64_t len; } gc_bytes;
-typedef struct { uint32_t *data; int64_t len; } gc_u32s;
-typedef struct { const uint32_t *data; int64_t len; } gc_const_u32s;
+typedef struct { gc_u32 *data; int64_t len; } gc_u32s;
+typedef struct { const gc_u32 *data; int64_t len; } gc_const_u32s;
 typedef struct { uint8_t *data; int64_t len; } gc_out;
 /* deflate.goose's Fast and BitState, and huffman.goose's Huff. */
 typedef struct { int64_t fill, end, pos, nsym, extra; uint32_t base; } gc_fast;
@@ -97,7 +100,7 @@ static inline void dist_sym(uint32_t x, uint32_t *code, uint32_t *bits) {
 void gc_match_fast(gc_bytes win_s, gc_u32s head_s, gc_u32s syms_s, gc_u32s lfreq_s, gc_u32s dfreq_s,
                    gc_fast *st) {
     const uint8_t *win = win_s.data;
-    uint32_t *head = head_s.data, *syms = syms_s.data, *lfreq = lfreq_s.data, *dfreq = dfreq_s.data;
+    gc_u32 *head = head_s.data, *syms = syms_s.data, *lfreq = lfreq_s.data, *dfreq = dfreq_s.data;
     const int64_t fill = st->fill, end = st->end;
     const uint32_t base = st->base;
     int64_t p = st->pos, nsym = st->nsym, extra = st->extra;
@@ -170,7 +173,7 @@ bool gc_put_syms(gc_out buf_s, gc_const_u32s syms_s, const gc_huff *lit, const g
         bits >>= 8;
         nbits -= 8;
     }
-    const uint32_t *syms = syms_s.data;
+    const gc_u32 *syms = syms_s.data;
     int64_t k = st->next;
     for (; k < syms_s.len && o < STAGE; k++) {
         uint32_t s = syms[k];
