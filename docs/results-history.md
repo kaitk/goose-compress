@@ -1263,7 +1263,127 @@ stores to the buffer's lines it fills, about 1 to 2 KB for these bodies, rather 
 to all 4 KB of stack; one encoder a thread, as `compress` keeps, touches fewer lines,
 while an encoder per connection holds 4 KB more each.
 
-## AMD Ryzen 7 5800X3D, Windows
+### Task 005: the small bodies against libdeflate and zlib-ng, at `cb4ffd3`
+
+2026-12-11, branch `compress-speed` at `cb4ffd3`, Goose `v2026.6`, macOS 27.2.1, for
+the json-comp profile above. GCC 16.2.0 (Homebrew), then Apple clang 21.0.0
+(`clang-2100.4.1.1`), each through the wrapper above (`-O3 -mcpu=native` after the
+other flags) for everything: `bench/json.goose` as `CC`, and libdeflate v1.26 and
+zlib-ng 2.3.3 as `CMAKE_C_COMPILER`, CMake `Release` builds with the options
+`bench/build.sh` gives, and `bench/json_ref.c` (`aa051cf`) against them. `json_ref`
+keeps one libdeflate compressor across calls, or one zlib-ng stream reset with
+`zng_deflateReset`, as a server would. Each cell is the best of 5 alternating rounds
+of `json LEVEL FILE 41 500` or `json_ref LIBRARY LEVEL FILE 41 500`, each the median
+of 41 batches of 500 calls, in µs a call. The 1-minute load average was 3.2 to 4.6 for
+GCC and 2.9 to 6.5 for clang.
+
+Output in bytes, the same from both compilers:
+
+| Library | Level | `small100` | `json25` | `json40` | `json50` | Mean of the three |
+|---|---:|---:|---:|---:|---:|---:|
+| goose-compress | 1 | 108 | 1,004 | 1,420 | 1,700 | 1,375 |
+| goose-compress | 2 | 108 | 966 | 1,326 | 1,574 | 1,289 |
+| goose-compress | 6 | 108 | 938 | 1,273 | 1,483 | 1,231 |
+| libdeflate | 1 | 108 | 1,012 | 1,421 | 1,708 | 1,380 |
+| libdeflate | 2 | 107 | 1,001 | 1,406 | 1,689 | 1,365 |
+| libdeflate | 3 | 107 | 987 | 1,371 | 1,623 | 1,327 |
+| libdeflate | 4 | 107 | 974 | 1,350 | 1,592 | 1,305 |
+| libdeflate | 6 | 107 | 937 | 1,270 | 1,478 | 1,228 |
+| zlib-ng | 1 | 120 | 1,266 | 1,828 | 2,212 | 1,769 |
+| zlib-ng | 2 | 108 | 1,036 | 1,485 | 1,787 | 1,436 |
+| zlib-ng | 6 | 108 | 947 | 1,301 | 1,519 | 1,256 |
+
+µs a call, with the means over `json25`, `json40`, and `json50`, the bodies json-comp
+sends. Proxy is (1 ÷ mean µs) × (1 ÷ (mean bytes + 160))², and Proxy, +68 µs takes
+the time a response as 68 µs plus the change in µs a call, as above; both against
+goose-compress level 1. GCC:
+
+| Library | Level | `small100` | `json25` | `json40` | `json50` | Mean of the three | Proxy | Proxy, +68 µs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| goose-compress | 1 | 1.77 | 8.75 | 12.31 | 14.56 | 11.88 | 1.000 | 1.000 |
+| goose-compress | 2 | 2.06 | 9.51 | 12.45 | 14.41 | 12.12 | 1.099 | 1.118 |
+| goose-compress | 6 | 2.00 | 18.79 | 29.60 | 37.60 | 28.66 | 0.504 | 0.976 |
+| libdeflate | 1 | 3.97 | 9.69 | 12.45 | 14.41 | 12.18 | 0.968 | 0.988 |
+| libdeflate | 2 | 5.00 | 14.55 | 18.84 | 22.02 | 18.47 | 0.651 | 0.923 |
+| libdeflate | 3 | 5.01 | 14.90 | 19.46 | 22.54 | 18.96 | 0.667 | 0.965 |
+| libdeflate | 4 | 5.03 | 15.11 | 19.93 | 23.12 | 19.39 | 0.672 | 0.988 |
+| libdeflate | 6 | 5.09 | 17.70 | 24.59 | 29.66 | 23.98 | 0.605 | 1.037 |
+| zlib-ng | 1 | 1.67 | 6.83 | 9.63 | 11.62 | 9.36 | 0.803 | 0.657 |
+| zlib-ng | 2 | 3.57 | 11.22 | 14.68 | 17.30 | 14.40 | 0.762 | 0.892 |
+| zlib-ng | 6 | 3.58 | 14.82 | 20.94 | 25.96 | 20.57 | 0.678 | 1.042 |
+
+clang:
+
+| Library | Level | `small100` | `json25` | `json40` | `json50` | Mean of the three | Proxy | Proxy, +68 µs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| goose-compress | 1 | 1.62 | 8.28 | 11.73 | 14.02 | 11.34 | 1.000 | 1.000 |
+| goose-compress | 2 | 1.87 | 8.85 | 11.65 | 13.67 | 11.39 | 1.118 | 1.122 |
+| goose-compress | 6 | 1.82 | 17.32 | 26.67 | 33.74 | 25.91 | 0.533 | 1.002 |
+| libdeflate | 1 | 4.01 | 9.41 | 11.74 | 13.49 | 11.54 | 0.975 | 0.990 |
+| libdeflate | 2 | 5.56 | 16.38 | 20.26 | 23.20 | 19.95 | 0.576 | 0.899 |
+| libdeflate | 3 | 5.55 | 16.59 | 21.08 | 23.92 | 20.53 | 0.589 | 0.938 |
+| libdeflate | 4 | 5.55 | 16.78 | 21.31 | 24.79 | 20.96 | 0.594 | 0.961 |
+| libdeflate | 6 | 5.61 | 22.23 | 31.18 | 38.13 | 30.51 | 0.454 | 0.953 |
+| zlib-ng | 1 | 1.71 | 6.99 | 9.84 | 11.94 | 9.59 | 0.749 | 0.650 |
+| zlib-ng | 2 | 3.17 | 10.86 | 14.21 | 16.89 | 13.99 | 0.750 | 0.890 |
+| zlib-ng | 6 | 3.29 | 14.68 | 20.50 | 25.44 | 20.21 | 0.660 | 1.040 |
+
+goose-compress level 2 wins the proxy with both compilers, by 10 to 12 percent over
+level 1, and either way the time a response is counted. libdeflate's best is level 1,
+at 0.97 to 0.99; zlib-ng's level 1 is the fastest of all, but its fixed Huffman code
+gives 29 percent more bytes. libdeflate clears its level 1 hash table, 128 KB, at
+every call, and at levels 2 to 6 its 192 KB of hash heads: that is most of its 4 to
+5.6 µs on the 100-byte body, where goose-compress, whose reset keeps the tables, takes
+1.6 to 2.1. The clearing alone, libdeflate's NEON loop over 128 KB timed apart with
+GCC, takes 1.33 µs.
+
+#### Where the time goes
+
+`sample` over 8 s of `json` and `json_ref` on one body, 4,000 batches, built with
+GCC as above plus `-fno-inline-functions-called-once -fno-ipa-icf`, so each phase's
+functions keep their own symbol. In one run each, these builds ran within 3 percent of
+the others, but libdeflate's 9 percent slower on `small100`; each function's share
+was within 1.5 points of its share in the same profile of the others. A phase's µs is
+its share of the samples times the GCC table's µs a call. libdeflate's matcher is
+`deflate_compress_fastest` less its table clearing; its `deflate_flush_block` chooses
+the block type, writes the header, builds the length codewords, and writes the
+symbols. goose-compress's Huffman phase is `lengths`, `sort`, `end_block`'s own time
+(the block costs and canonical codes), and `memset`, nearly all of it `lengths`'s
+zeroed array; its header is `plan_header` and `put_bits`.
+
+| Phase | `json50` L1 | L2 | libdeflate L1 | `small100` L1 | L2 | libdeflate L1 |
+|---|---:|---:|---:|---:|---:|---:|
+| Table clearing | 0 | 0 | 1.33 | 0 | 0 | 1.33 |
+| Matching, with symbols recorded and counted | 9.06 | 9.33 | 8.55 | 0.17 | 0.42 | 0.33 |
+| Huffman codes and block costs | 1.81 | 1.87 | 1.99 | 1.04 | 1.08 | 1.64 |
+| Header: run-length plan and its code | 0.43 | 0.42 | 0.41 | 0.30 | 0.28 | 0.28 |
+| Header bits (`put_bits`) | 0.16 | 0.18 | in output | 0.09 | 0.09 | in output |
+| Symbol output | 2.53 | 2.06 | 1.95 | 0.13 | 0.15 | 0.38 |
+| CRC-32 | 0.33 | 0.29 | 0.18 | 0 | 0 | 0 |
+| Window copy | 0.25 | 0.26 | none | 0 | 0 | none |
+| Other | 0 | 0 | 0 | 0.03 | 0.05 | 0 |
+| Total | 14.56 | 14.41 | 14.41 | 1.77 | 2.06 | 3.97 |
+
+As shares of the samples, `json50`: level 1's `gc_match_fast` 62.2 percent,
+`gc_put_syms` 17.4, `lengths` 5.7, `end_block` 3.1, `plan_header` 2.9, `sort` 2.7,
+CRC-32 2.3, `memmove` 1.7, `put_bits` 1.1, `memset` 0.9; level 2's `gc_match_lazy`
+64.7 and `gc_put_syms` 14.3; libdeflate's `deflate_compress_fastest` 68.6,
+`deflate_flush_block` 13.5, `sort_symbols` 6.3, `deflate_make_huffman_codes` 4.2,
+`deflate_precompute_huffman_header` 2.9, CRC-32 1.2. `small100`: level 1's
+`end_block` 21.4, `lengths` 23.8, `plan_header` 17.2, `gc_match_fast` 9.6, `memset`
+7.4, `gc_put_syms` 7.5, `sort` 6.2, `put_bits` 5.0; libdeflate's
+`deflate_compress_fastest` 41.9, `sort_symbols` 23.2, `deflate_make_huffman_codes`
+14.2, `deflate_flush_block` 9.6, `deflate_precompute_huffman_header` 7.2.
+
+On `json50` at level 1, libdeflate without its clearing would take about 13.1 µs
+against goose-compress's 14.56. Symbol output is the largest part of that gap, 0.6 µs
+or more: `deflate_flush_block` does more than write the symbols in its 1.95.
+libdeflate limits literal codes to 14 bits, so a 64-bit buffer takes 4 literals
+between stores, and it reads a run of literals from the input with no branch on each
+symbol's kind; `gc_put_syms` stores after every symbol and branches on each. Matching
+is next, about 0.5 µs, then the window copy and CRC-32, 0.4 µs together; the Huffman
+phase is 0.2 µs faster than libdeflate's.
+
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,
   AVX2 and no AVX-512), 32 GB, Windows 11 Pro 10.0.26200.
