@@ -51,6 +51,46 @@ Expected: a define or flag that drops them, as `GS_DEBUG` adds overflow checks.
 Workaround: `goose build -v --dry-run` prints the C file and the compile command; a
 script removes the checks from a copy of the file, which that command compiles.
 
+### An empty limited array's literal zeroes its whole capacity, then copies it
+
+Found on `052dc6f` (`v2026.6`), task 005. Status: open
+
+Spec §5.3 says constructing a limited array writes only its length and the elements
+given, leaving the rest of the capacity uninitialized, so that a scratch array costs
+only the slots used. The C for `var a: u32[..288] = [];` zeroes a temporary of the
+whole capacity and copies it into the variable:
+
+    import std;
+    import os;
+
+    fn fill(n: i64) -> i64 {
+        var a: u32[..288] = [];
+        for i in n { a.push(i as! u32); }
+        var s = 0;
+        for x in a { s += x; }
+        return s;
+    }
+
+    fn main() {
+        print(fill(args().len));
+    }
+
+compiles to
+
+    t19 = (l288_u32){0};
+    t19.len = 0;
+    a_g = t19;
+
+so it costs more than a fixed array's `[0; 288]`, which is one `memset`. A counting
+sort for `huff_lengths` in limited arrays (`u32[..HUFF_MAX]` and `u64[..HUFF_MAX]`,
+then `resize` to the slots used) took a 100-byte body at level 1 from 2.27 to 2.60 µs
+a call; the same sort in fixed arrays took it to 2.49 to 2.51 (GCC 16, M1 Pro).
+Expected: the length set and nothing else, as the spec says.
+
+Workaround: fixed arrays, zeroed whole. `huff_lengths` zeroes one of 2,304 bytes a
+code, three codes a dynamic block; dropping a second such array took 1 to 2 percent
+off that body ([results](results-history.md#task-005-the-huffman-build-in-end_block)).
+
 ## Feature requests
 
 ### A struct literal copies each nested fixed array whole

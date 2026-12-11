@@ -1099,6 +1099,68 @@ which copies a body into the window, takes its CRC-32, and copies it out: 0.34, 
 and 0.62 µs for the three bodies (load 5.6), so the window copy is at most about 0.2
 µs, 1.5 percent of level 1's time. Not built.
 
+### Task 005: the Huffman build in `end_block`
+
+2026-12-11, branch `compress-speed` against `779af45`, Goose `v2026.6`, macOS 27.2.1,
+the same compilers and wrappers as above. Every build gives `779af45`'s bytes;
+`bench/compare.sh` with `ROUNDS=5 LEVELS="1 6"`, a cell the best round's median of 41
+batches of 500 calls, in µs a call. On the 100-byte body at level 1, `sample` put
+`end_block` and what it inlines at 48 percent of the time, `huff_lengths` at 17,
+`memset` at 12, and `sort` at 5.5. Built without inlining, `huff_codes` alone took 23
+percent: its count of the lengths is a chain of increments through memory, one count
+for each of 286 lengths, most of them 0.
+
+The three changes kept, each on the one before. GCC at a load of 6.5 to 9.8, then clang
+at 4.7 to 5.7:
+
+| Body | Level | GCC `779af45` | Counts | Symbols | Codes in `Lz` | clang `779af45` | Counts | Symbols | Codes in `Lz` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `small100` | 1 | 2.22 | 1.92 | 1.89 | 1.86 | 2.04 | 1.76 | 1.72 | 1.70 |
+| `small100` | 6 | 2.43 | 2.13 | 2.10 | 2.07 | 2.24 | 1.96 | 1.93 | 1.90 |
+| `json25` | 1 | 9.25 | 8.92 | 9.01 | 8.99 | 8.79 | 8.51 | 8.47 | 8.40 |
+| `json25` | 6 | 19.32 | 19.12 | 19.13 | 19.10 | 17.64 | 17.59 | 17.39 | 17.26 |
+| `json40` | 1 | 12.72 | 12.51 | 12.57 | 12.50 | 12.13 | 11.86 | 11.92 | 11.82 |
+| `json40` | 6 | 29.74 | 29.71 | 29.59 | 29.49 | 27.13 | 27.10 | 27.12 | 26.49 |
+| `json50` | 1 | 15.15 | 14.88 | 14.88 | 14.81 | 14.36 | 14.08 | 14.10 | 13.99 |
+| `json50` | 6 | 37.63 | 37.25 | 37.23 | 37.51 | 34.07 | 34.09 | 34.23 | 33.52 |
+
+- Counts (`ac625f9`): `huff_build` takes each length's count from the length pass,
+  which has them, rather than counting `h.len` again. 13 to 14 percent off the 100-byte
+  body and up to 4 percent off the others, in three GCC runs and two clang runs.
+- Symbols (`06d6103`): the length pass keeps each symbol in the low 9 bits of the
+  array it works in, as libdeflate's `build_tree` does, so the second array of 2,304
+  bytes, its `memset`, and the copy into it go. 1 to 2 percent off the 100-byte body
+  in each of six runs, alone or after Counts, GCC and clang; the others within noise.
+- Codes in `Lz` (`0f5b84b`): `end_block`'s two `Huff` and its `Header` live in the
+  encoder, 3,888 bytes, instead of `Huff { .. }` and `Header { .. }` literals, each
+  zeroed in a temporary and copied. 1 to 1.5 percent off the 100-byte body in each of
+  seven runs, the others within noise.
+
+Not kept, at level 1, GCC at a load of 3.6 to 10.7 and clang at 3.2 to 5.7 (up to
+13.4 in one run's `json50` rows). The last column is the build each was measured
+against in the same run, GCC's cells first:
+
+| Variant | GCC `small100` | GCC `json50` | clang `small100` | clang `json50` | Against |
+|---|---:|---:|---:|---:|---|
+| Counting sort, `u16` counters | 2.49, 2.51 | 15.55, 15.53 | 2.25 | 14.65 | `779af45`: 2.27, 2.28; 15.67, 15.60; 2.08; 14.81 |
+| Counting sort, `u32` counters | 2.51 | 15.71 | 2.27 | 14.65 | `779af45`: 2.27; 15.67; 2.08; 14.81 |
+| Counting sort, 64 buckets, on Symbols | 2.32 | 15.45 | 2.11 | 14.60 | Symbols: 2.24; 15.72; 2.04; 14.63 |
+| Bounds check out of `code_bits` | 2.27 | 15.40 | 2.06 | 14.65 | `779af45`: 2.27; 15.30; 2.08; 14.81 |
+| `huff_codes` without the branch | 2.76 | 16.06 | 2.64 | 15.07 | `779af45`: 2.29; 15.63; 2.08; 14.81 |
+| Gather without the branch, on Counts | 1.89, 1.85 | 15.22, 14.84 | 1.86, 1.80 | 14.42, 14.17 | Counts: 1.95, 1.92; 15.24, 14.88; 1.79, 1.76; 14.36, 14.08 |
+
+The counting sort is libdeflate's `sort_symbols`: a count of each frequency, in fixed
+arrays of the alphabet's size, the frequencies from the top bucket on sorted after.
+It costs the 100-byte body 8 to 10 percent, whose few symbols `sort` orders faster
+than the sort's three passes over 286 counts can, and gains the larger bodies up to
+2 percent. Capped at 64 buckets and filled from the gathered symbols, it still costs
+that body 3 to 4 percent. Made from limited arrays it costs more: 2.60 µs
+([findings](goose-findings.md#an-empty-limited-arrays-literal-zeroes-its-whole-capacity-then-copies-it)).
+Without the branch, `huff_codes` gives each unused symbol code 0, but chains the
+increments of length 0's next code through memory: 20 to 27 percent slower. The
+gather without the branch takes 3 to 4 percent off the 100-byte body with GCC and
+adds 2 to 4 percent with clang, in two runs each.
+
 ## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,
