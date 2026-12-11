@@ -34,6 +34,14 @@ typedef uint32_t gc_u32 __attribute__((aligned(1)));
 typedef uint16_t gc_u16 __attribute__((aligned(1)));
 #endif
 
+/* GCC from 14 vectorizes match_len's loops, early exit and all, for matches far
+   longer than most. */
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 14
+#define GC_NOVECTOR _Pragma("GCC novector")
+#else
+#define GC_NOVECTOR
+#endif
+
 #define WSIZE 32768
 #define MAX_MATCH 258
 #define MIN_MATCH 3
@@ -87,11 +95,13 @@ static inline int64_t bucket(uint32_t v) { return (int64_t)((v * 0x9E3779B1u) >>
 static inline int64_t match_len(const uint8_t *a, const uint8_t *b, int64_t most) {
     if (most <= 0 || a[0] != b[0]) return 0;
     int64_t n = 1;
+    GC_NOVECTOR
     while (n + 8 <= most) {
         uint64_t d = load64(a + n) ^ load64(b + n);
         if (d != 0) return n + (gc_ctz64(d) >> 3);
         n += 8;
     }
+    GC_NOVECTOR
     for (; n < most; n++)
         if (a[n] != b[n]) return n;
     return most;

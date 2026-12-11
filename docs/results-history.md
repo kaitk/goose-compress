@@ -1508,6 +1508,44 @@ speed within 1.3 percent: `dickens` 103.7 against 103.1, `xml` 319.7 against 321
 `x-ray` 79.0 against 80.0, `mozilla` 150.5 against 149.8, `samba` 200.8 against 201.6.
 Kept.
 
+### Task 005: `match_len` not vectorized by GCC
+
+2026-12-11, branch `compress-speed`: with search inline in both compilers, GCC's
+level 2 still took 25 percent longer than clang's on `json25`, 9.4 µs against 7.5.
+GCC's assembly for `gc_match_lazy` ran to 1,833 lines against clang's 872: from version
+14, GCC vectorizes loops with an early exit, and it had turned both of `match_len`'s
+loops into 16-byte NEON compares, unrolled, with their setup and tails, where most
+matches end within a few bytes. `#pragma GCC novector` on the two loops, under GCC 14
+and up only, keeps them scalar; the same bytes. Against `a6aa2c6`, Goose `v2026.6`,
+macOS 27.2.1, the wrappers above, `bench/compare.sh` with `ROUNDS=5`, in µs a call.
+Two runs, the first `LEVELS="1 2 6"`, GCC at a load of 5.4 to 6.5 and clang at 4.7 to
+6.6, the second `LEVELS="1 2"` on the three larger bodies, GCC at 5.4 to 9.4 and clang
+at 7.3 to 8.1, after the slash:
+
+| Body | Level | GCC `a6aa2c6` | GCC scalar | clang `a6aa2c6` | clang scalar |
+|---|---:|---:|---:|---:|---:|
+| `small100` | 1 | 1.70 | 1.71 | 1.53 | 1.53 |
+| `small100` | 2 | 1.97 | 1.76 | 1.64 | 1.65 |
+| `small100` | 6 | 1.92 | 1.92 | 1.75 | 1.75 |
+| `json25` | 1 | 8.79 / 8.90 | 8.50 / 8.66 | 8.20 / 8.30 | 8.18 / 8.30 |
+| `json25` | 2 | 9.41 / 9.48 | 7.90 / 7.97 | 7.54 / 7.55 | 7.50 / 7.57 |
+| `json25` | 6 | 19.24 | 19.30 | 17.48 | 17.43 |
+| `json40` | 1 | 12.35 / 12.47 | 12.03 / 12.00 | 11.61 / 11.98 | 11.68 / 11.91 |
+| `json40` | 2 | 12.32 / 12.39 | 10.47 / 10.52 | 9.93 / 9.83 | 9.95 / 9.90 |
+| `json40` | 6 | 30.25 | 30.25 | 27.21 | 27.30 |
+| `json50` | 1 | 14.95 / 14.98 | 14.32 / 14.44 | 14.02 / 13.83 | 14.01 / 13.91 |
+| `json50` | 2 | 14.37 / 14.48 | 12.29 / 12.32 | 11.72 / 11.59 | 11.72 / 11.57 |
+| `json50` | 6 | 39.02 | 38.65 | 34.86 | 34.88 |
+
+With GCC, level 2 takes 15 to 16 percent off the JSON bodies and level 1 3 to 4, in
+both runs; clang's build is unchanged. GCC's level 2 is now 5 to 6 percent behind
+clang's, from 25. Silesia by GCC, `ROUNDS=2`, 3 runs a round, in MB/s, load 5.7 to
+10.9, level 1 then level 2, each against `a6aa2c6`: `dickens` 175.0 against 171.3 and
+107.5 against 106.1, `xml` 354.4 against 344.5 and 331.6 against 319.4, `x-ray` 123.6
+against 125.1 and 89.4 against 75.2, `mozilla` 161.3 against 152.3 and 167.7 against
+148.9, `samba` 260.6 against 252.9 and 222.0 against 207.8. Kept. GCC's early-exit
+vectorizing applies on x86 with AVX2 too, but no x86 build was checked or measured.
+
 ## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,
