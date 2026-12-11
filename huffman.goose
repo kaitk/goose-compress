@@ -46,52 +46,51 @@ fn lengths(freq: const u32[:], h: Huff&, limit: i64, count: i64[16]&) {
     for i in HUFF_MAX { h.len[i] = 0; }
     // Each used symbol as its frequency above bit 9 and the symbol below, so
     // the order is total and the code depends on nothing but freq.
-    var keys: u64[HUFF_MAX] = [0; HUFF_MAX];
+    var a: i64[HUFF_MAX] = [0; HUFF_MAX];
     var n = 0;
     for f, s in freq {
         if f > 0 {
-            keys[n] = (f as u64) << 9 | s as! u64;
+            a[n] = (f as i64) << 9 | s;
             n++;
         }
     }
     if n < 2 {
-        let s = if n == 1 { (keys[0] & 511) as! i64 } else { 0 };
+        let s = if n == 1 { a[0] & 511 } else { 0 };
         h.len[s] = 1;
         h.len[if s == 0 { 1 } else { 0 }] = 1;
         count[1] += 2;
         return;
     }
-    sort(keys[..n]);
+    sort(a[..n]);
 
-    // a[..n] holds the frequencies, then each internal node's parent, then
-    // each internal node's depth.
-    var a: i64[HUFF_MAX] = [0; HUFF_MAX];
-    for i in n { a[i] = (keys[i] >> 9) as! i64; }
-    a[0] += a[1];
+    // Above bit 9, a[..n] then holds the frequencies, then each internal
+    // node's parent, then each internal node's depth, as in libdeflate's
+    // build_tree. The symbols stay below, in their order.
+    a[0] += a[1] >> 9 << 9;
     var root = 0;
     var leaf = 2;
     for next in 1..n - 1 {
-        if leaf >= n || a[root] < a[leaf] {
-            a[next] = a[root];
-            a[root] = next;
+        if leaf >= n || a[root] >> 9 < a[leaf] >> 9 {
+            a[next] = a[root] >> 9 << 9 | (a[next] & 511);
+            a[root] = next << 9 | (a[root] & 511);
             root++;
         } else {
-            a[next] = a[leaf];
+            a[next] = a[leaf] >> 9 << 9 | (a[next] & 511);
             leaf++;
         }
-        if leaf >= n || (root < next && a[root] < a[leaf]) {
-            a[next] += a[root];
-            a[root] = next;
+        if leaf >= n || (root < next && a[root] >> 9 < a[leaf] >> 9) {
+            a[next] += a[root] >> 9 << 9;
+            a[root] = next << 9 | (a[root] & 511);
             root++;
         } else {
-            a[next] += a[leaf];
+            a[next] += a[leaf] >> 9 << 9;
             leaf++;
         }
     }
-    a[n - 2] = 0;
+    a[n - 2] &= 511;
     var i = n - 3;
     while i >= 0 {
-        a[i] = a[a[i]] + 1;
+        a[i] = ((a[a[i] >> 9] >> 9) + 1) << 9 | (a[i] & 511);
         i--;
     }
 
@@ -101,7 +100,7 @@ fn lengths(freq: const u32[:], h: Huff&, limit: i64, count: i64[16]&) {
     root = n - 2;
     while avail > 0 {
         var used = 0;
-        while root >= 0 && a[root] == depth {
+        while root >= 0 && a[root] >> 9 == depth {
             used++;
             root--;
         }
@@ -128,7 +127,7 @@ fn lengths(freq: const u32[:], h: Huff&, limit: i64, count: i64[16]&) {
     var l = limit;
     while l > 0 {
         for j in count[l] {
-            h.len[(keys[k] & 511) as! i64] = l as! u8;
+            h.len[a[k] & 511] = l as! u8;
             k++;
         }
         l--;
