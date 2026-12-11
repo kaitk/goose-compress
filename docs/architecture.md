@@ -40,7 +40,7 @@ depend on its level:
 
 | Encoder | Bytes | What it holds |
 |---|---:|---|
-| `Encoder` (gzip, zlib, DEFLATE) | 468,398 | a 64 KB window, a 256 KB hash table, 64 KB of hash chains, a block of symbols, its codes, and a 4 KB output buffer |
+| `Encoder` (gzip, zlib, DEFLATE) | 470,702 | a 64 KB window, a 256 KB hash table, 64 KB of hash chains, a block of symbols, its codes, and a 4 KB output buffer |
 | `ZstdEncoder` | 1,010,955 | a 128 KB window and a block, hash tables, a block's sequences and literals, FSE tables |
 
 A stream's bytes don't depend on how its input was split across writes: an encoder that

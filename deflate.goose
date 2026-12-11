@@ -87,6 +87,8 @@ struct Lz {
     lit: Huff,
     dist: Huff,
     hd: Header,
+    // huff_build's scratch, for the same reason.
+    tree: i64[HUFF_MAX],
     // put_syms's buffer, kept here because a local's literal zeroes it at each
     // block.
     stage: u8[STAGE + 8],
@@ -478,9 +480,10 @@ fn end_block(z: Lz&, out: u8[>..]&, last: bool) {
     let lit .= z.lit;
     let dist .= z.dist;
     let hd .= z.hd;
-    huff_build(lfreq, lit, 15);
-    huff_build(dfreq, dist, 15);
-    let dynamic = 3 + plan_header(lit, dist, hd) + code_bits(lfreq, lit) +
+    let tree .= z.tree;
+    huff_build(lfreq, lit, 15, tree);
+    huff_build(dfreq, dist, 15, tree);
+    let dynamic = 3 + plan_header(lit, dist, hd, tree) + code_bits(lfreq, lit) +
                   code_bits(dfreq, dist) + extra;
     let fixed = 3 + code_bits(lfreq, FIXED_LIT) + code_bits(dfreq, FIXED_DIST) + extra;
 
@@ -579,8 +582,8 @@ let CL_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
 let CL_EXTRA = [2, 3, 7];
 
 // Plans the header for codes lit and dist into hd, and returns its length in
-// bits.
-fn plan_header(lit: Huff&, dist: Huff&, hd: Header&) -> i64 {
+// bits. tree is huff_build's scratch.
+fn plan_header(lit: Huff&, dist: Huff&, hd: Header&, tree: i64[HUFF_MAX]&) -> i64 {
     // Trailing zero lengths aren't sent, down to the 257 literal/length codes
     // and the 1 distance code each header holds.
     hd.hlit = LIT_CODES;
@@ -624,7 +627,7 @@ fn plan_header(lit: Huff&, dist: Huff&, hd: Header&) -> i64 {
 
     var freq: u32[19] = [0; 19];
     for e in hd.rle[..hd.n] { freq[e & 0xff]++; }
-    huff_build(freq, hd.cl, 7);
+    huff_build(freq, hd.cl, 7, tree);
     hd.hclen = 19;
     while hd.hclen > 4 && hd.cl.len[CL_ORDER[hd.hclen - 1]] == 0 { hd.hclen--; }
     var bits = 5 + 5 + 4 + 3 * hd.hclen + code_bits(freq, hd.cl);

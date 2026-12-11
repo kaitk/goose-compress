@@ -30,15 +30,17 @@ fn main() {
         check::eq(str("RFC 1951 example, symbol ", s, " code"), h.code[s], c);
     }
 
-    // Optimal lengths, and none for a symbol that isn't used.
-    compress::huff_build([1, 1, 2, 0, 3, 5, 8], h, 15);
+    // Optimal lengths, and none for a symbol that isn't used. The scratch
+    // carries over from build to build, as in an encoder.
+    var a: i64[compress::HUFF_MAX] = [0; compress::HUFF_MAX];
+    compress::huff_build([1, 1, 2, 0, 3, 5, 8], h, 15, a);
     lengths("counts 1, 1, 2, 0, 3, 5, 8", h, [5, 5, 4, 0, 3, 2, 1]);
     check::eq("their Kraft sum", kraft(h), 1 << 15);
 
     // With fewer than two symbols used, two get 1 bit.
-    compress::huff_build([0, 0, 0, 7], h, 15);
+    compress::huff_build([0, 0, 0, 7], h, 15, a);
     lengths("counts 0, 0, 0, 7", h, [1, 0, 0, 1]);
-    compress::huff_build([0, 0, 0], h, 15);
+    compress::huff_build([0, 0, 0], h, 15, a);
     lengths("counts 0, 0, 0", h, [1, 1, 0]);
 
     // Fibonacci frequencies would take 28 bits for 29 symbols; the code
@@ -48,7 +50,7 @@ fn main() {
     fib[0] = 1;
     fib[1] = 1;
     for i in 2..29 { fib[i] = fib[i - 1] + fib[i - 2]; }
-    compress::huff_build(fib, h, 15);
+    compress::huff_build(fib, h, 15, a);
     check::eq("29 Fibonacci counts, limit 15: symbol 0's length", h.len[0], 15);
     check::that("symbol 28's length under 15", h.len[28] < 15);
     check::eq("their Kraft sum", kraft(h), 1 << 15);
@@ -56,7 +58,7 @@ fn main() {
     for i in 1..29 { falls = falls && h.len[i] <= h.len[i - 1]; }
     check::that("lengths fall as counts grow", falls);
     // The code-length code's limit: 19 symbols in 7 bits.
-    compress::huff_build(fib[..19], h, 7);
+    compress::huff_build(fib[..19], h, 7, a);
     var sum = 0;
     var within = true;
     for n in h.len[..19] {

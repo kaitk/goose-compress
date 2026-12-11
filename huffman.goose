@@ -28,25 +28,29 @@ struct Huff {
 // leaves are moved down one level at a time, as zlib does, until the code is
 // complete again. The lengths then go out in order, longest to the least
 // frequent symbol.
-fn huff_build(freq: const u32[:], h: Huff&, limit: i64) {
+//
+// a is scratch, whose entries come in and go out as anything: a caller that
+// builds codes often keeps it, since a local's literal zeroes it at each call.
+fn huff_build(freq: const u32[:], h: Huff&, limit: i64, a: i64[HUFF_MAX]&) {
     var count: i64[16] = [0; 16];
-    lengths(freq, h, limit, count);
+    lengths(freq, h, limit, count, a);
     codes(h, freq.len, count);
 }
 
 // Sets h.len as huff_build does, and leaves h.code alone.
 fn huff_lengths(freq: const u32[:], h: Huff&, limit: i64) {
     var count: i64[16] = [0; 16];
-    lengths(freq, h, limit, count);
+    var a: i64[HUFF_MAX] = [0; HUFF_MAX];
+    lengths(freq, h, limit, count, a);
 }
 
-// huff_lengths, adding to count[l] the number of codes of length l.
-fn lengths(freq: const u32[:], h: Huff&, limit: i64, count: i64[16]&) {
+// huff_lengths, adding to count[l] the number of codes of length l, with a as
+// its scratch.
+fn lengths(freq: const u32[:], h: Huff&, limit: i64, count: i64[16]&, a: i64[HUFF_MAX]&) {
     assert(freq.len <= HUFF_MAX && limit <= 15);
     for i in HUFF_MAX { h.len[i] = 0; }
     // Each used symbol as its frequency above bit 9 and the symbol below, so
     // the order is total and the code depends on nothing but freq.
-    var a: i64[HUFF_MAX] = [0; HUFF_MAX];
     var n = 0;
     for f, s in freq {
         if f > 0 {

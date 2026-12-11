@@ -115,10 +115,10 @@ users, is [architecture](architecture.md). Measurements are recorded in
   and keeps, held in a resizable global: a global `Encoder`, whose address clang
   knows, made level 6 2 to 7 percent slower on the Ryzen
   ([measurement](results-history.md#small-inputs-2), task 003, 2026-10-12).
-- **A stream holds 468,398 bytes**, whatever its level: a window of 65,800 bytes, a
+- **A stream holds 470,702 bytes**, whatever its level: a window of 65,800 bytes, a
   hash table of 262,144, hash chains of 65,536, a block of symbols of 65,536, the
-  block's symbol counts, 1,264, its two codes and header, 3,888, and the symbol
-  coder's buffer, 4,104, plus scalar state.
+  block's symbol counts, 1,264, its two codes and header, 3,888, the length pass's
+  scratch, 2,304, and the symbol coder's buffer, 4,104, plus scalar state.
   Level 0 keeps its pending input in the window, and level 1 leaves the chains and
   the hash table's second half unused.
   zlib's defaults take 256 KB and a few more, by its own formula. The chains added 65,566 bytes to step 2's
@@ -132,7 +132,13 @@ users, is [architecture](architecture.md). Measurements are recorded in
   4,104 more: 2 to 6 percent off the 100-byte body on an M1 Pro. A block now writes
   only the buffer's bytes it fills, where the zeroing stored to all 4 KB of stack;
   an encoder per connection grows by 1 percent (2026-12-11,
-  [results](results-history.md#task-005-the-symbol-coders-buffer-in-lz)).
+  [results](results-history.md#task-005-the-symbol-coders-buffer-in-lz)). Keeping
+  the Huffman length pass's scratch, zeroed in a local at each of a block's three
+  codes, added 2,304 more: 1 to 2 percent off the 4 to 8 KB JSON bodies at levels 1
+  and 2 with GCC on an M1 Pro, and 3 to 7 off the 100-byte body. `huff_build` takes
+  it as a parameter, so zstd's literals, which build one code a block, keep a local
+  (2026-12-11,
+  [results](results-history.md#task-005-the-length-passs-scratch-in-lz)).
 - **The window is 32 KB of history, 32 KB of input, and 264 bytes of lookahead.** Input
   is copied in, and when the window fills it slides down 32 KB. Matching stops 264
   bytes short of its end, so it always stops past 64 KB and a slide keeps the full

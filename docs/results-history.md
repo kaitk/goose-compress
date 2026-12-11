@@ -1421,6 +1421,36 @@ symbols at once with one branch and coded them in a loop of the group's size, a
 variable, cost GCC 1 to 2 percent and gained clang nothing (`LEVELS="1 2 6"`, load 5.5
 to 7.7).
 
+### Task 005: the length pass's scratch in `Lz`
+
+2026-12-11, branch `compress-speed`: the length pass's array of 288 `i64`, which a
+local's literal zeroed at each of a block's three `huff_build` calls, 6.9 KB of
+`memset`, kept in the encoder and passed in, against `6878837`. zstd's literals keep
+the local. The same bytes; Goose `v2026.6`, macOS 27.2.1, the wrappers above,
+`bench/compare.sh` with `ROUNDS=5`, in µs a call. Two runs, the first `LEVELS="1 2 6"`,
+GCC at a load of 7.7 to 11.9 and clang at 10.7 to 12.4, the second `LEVELS="1 2"`,
+GCC at 6.7 to 7.7 and clang at 7.0 to 8.3, after the slash:
+
+| Body | Level | GCC `6878837` | GCC scratch in `Lz` | clang `6878837` | clang scratch in `Lz` |
+|---|---:|---:|---:|---:|---:|
+| `small100` | 1 | 1.81 / 1.78 | 1.69 / 1.69 | 1.64 / 1.62 | 1.57 / 1.54 |
+| `small100` | 2 | 2.08 / 2.06 | 1.99 / 1.98 | 1.87 / 1.86 | 1.78 / 1.80 |
+| `small100` | 6 | 2.02 | 1.94 | 1.82 | 1.75 |
+| `json25` | 1 | 8.96 / 8.99 | 8.78 / 8.89 | 8.40 / 8.35 | 8.31 / 8.29 |
+| `json25` | 2 | 9.78 / 9.82 | 9.64 / 9.68 | 8.92 / 8.96 | 8.89 / 8.85 |
+| `json25` | 6 | 19.68 | 19.38 | 17.68 | 17.59 |
+| `json40` | 1 | 12.68 / 12.80 | 12.50 / 12.59 | 12.06 / 11.90 | 11.93 / 11.70 |
+| `json40` | 2 | 12.87 / 12.97 | 12.72 / 12.76 | 12.02 / 11.88 | 11.82 / 11.67 |
+| `json40` | 6 | 30.97 | 30.53 | 27.73 | 27.78 |
+| `json50` | 1 | 15.11 / 15.37 | 14.94 / 15.12 | 14.42 / 14.27 | 14.18 / 14.07 |
+| `json50` | 2 | 15.01 / 15.13 | 14.78 / 14.91 | 13.92 / 13.75 | 13.75 / 13.64 |
+| `json50` | 6 | 39.75 | 40.11 | 34.94 | 35.05 |
+
+1 to 2 percent off the JSON bodies at levels 1 and 2 with GCC, 0.3 to 2 with clang, in
+every cell of both runs, and 3 to 7 percent off the 100-byte body; level 6 within 1
+percent either way. Kept ([decisions](decisions.md#settled)); the encoder grows by
+2,304 bytes.
+
 ## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,

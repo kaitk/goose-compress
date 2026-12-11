@@ -61,7 +61,7 @@ rate-against-ratio curve on Silesia is no worse than either library's within
 run-to-run noise. Apply the same rate and size comparison to zstd against libzstd.
 
 Results must include output size against the reference library, rate against ratio,
-and per-stream memory and peak RSS. `Encoder` holds 468,398 bytes and `ZstdEncoder`
+and per-stream memory and peak RSS. `Encoder` holds 470,702 bytes and `ZstdEncoder`
 1,010,955 bytes at every level; the comparison libraries' allocations and peak RSS
 remain to be measured.
 
