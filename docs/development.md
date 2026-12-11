@@ -258,6 +258,10 @@ push came, so quick pushes would leave commits with no result (2026-12-10).
 - `bench`, from `bench/bench.goose`, which compresses a file with the package.
 - `json`, from `bench/json.goose`, which times the package's one-shot gzip of a small
   body, as a server compresses each response.
+- `json_ref`, from `bench/json_ref.c`, which times libdeflate's and zlib-ng's one-shot
+  gzip of a small body the same way: `json_ref libdeflate|zlib-ng LEVEL FILE BATCHES
+  PER`, printing what `json` prints. Like a server, it keeps one libdeflate compressor,
+  or one zlib-ng stream reset with `zng_deflateReset`, across calls.
 - The [Silesia corpus](https://sun.aei.polsl.pl/~sdeor/index.php?page=silesia), 211 MB
   in 12 files, from `silesia.zip`, checked against its SHA-256 before it's unzipped.
 

@@ -2,7 +2,7 @@
 # Builds what bench/run.sh runs, into build/bench/: libdeflate, zlib-ng, and
 # libzstd at their pins, in release mode with their default options, which
 # choose each CPU's fastest code at run time; bench/ref.c against all three;
-# bench/klauspost with go build, which fetches klauspost/compress at the
+# bench/json_ref.c against libdeflate and zlib-ng; bench/klauspost with go build, which fetches klauspost/compress at the
 # version its go.mod pins; bench/bench.goose and bench/json.goose with goose
 # build; and the Silesia corpus, checked against its SHA-256.
 #
@@ -76,6 +76,9 @@ lib() {
     -I"$out/src/libdeflate" -I"$out/zlib-ng" -I"$out/src/zstd/lib" \
     "$(lib "$out/libdeflate" "*deflate")" "$(lib "$out/zlib-ng" "*z*-ng")" \
     "$(lib "$out/zstd/lib" "*zstd")"
+"$cc" -O2 -o "$out/json_ref$exe" "$root/bench/json_ref.c" \
+    -I"$out/src/libdeflate" -I"$out/zlib-ng" \
+    "$(lib "$out/libdeflate" "*deflate")" "$(lib "$out/zlib-ng" "*z*-ng")"
 
 "$go" build -C "$root/bench/klauspost" -o "$out/klauspost$exe" .
 
