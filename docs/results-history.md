@@ -1451,6 +1451,31 @@ every cell of both runs, and 3 to 7 percent off the 100-byte body; level 6 withi
 percent either way. Kept ([decisions](decisions.md#settled)); the encoder grows by
 2,304 bytes.
 
+### Task 005: the counting sort again, not kept
+
+2026-12-11, branch `compress-speed`, against `fbeb8d8`, whose length pass no longer
+zeroes its array: libdeflate's `sort_symbols` with 64 buckets, counters in a local
+`i64[64]`, and the last bucket, frequencies of 63 and up, sorted by `sort` after. The
+same bytes. `bench/compare.sh` with `LEVELS="1 2" ROUNDS=3`, the wrappers above, in
+µs a call, GCC at a load of 8.9 to 9.7, then clang at 7.7 to 8.8:
+
+| Body | Level | GCC `fbeb8d8` | GCC counting | clang `fbeb8d8` | clang counting |
+|---|---:|---:|---:|---:|---:|
+| `small100` | 1 | 1.71 | 2.37 | 1.54 | 2.31 |
+| `small100` | 2 | 2.00 | 2.68 | 1.80 | 2.57 |
+| `json25` | 1 | 8.79 | 9.18 | 8.22 | 8.69 |
+| `json25` | 2 | 9.73 | 10.04 | 8.86 | 9.21 |
+| `json40` | 1 | 12.44 | 12.63 | 11.67 | 12.08 |
+| `json40` | 2 | 12.61 | 12.96 | 11.70 | 11.94 |
+| `json50` | 1 | 14.91 | 15.42 | 13.88 | 14.47 |
+| `json50` | 2 | 14.73 | 15.13 | 13.55 | 14.03 |
+
+2 to 6 percent slower on the JSON bodies and 0.7 µs slower on the 100-byte one. Before
+the scratch moved, the same sort cost the 100-byte body 3 to 4 percent and took up to 2
+off `json50` ([above](#task-005-the-huffman-build-in-end_block)); now it is slower
+everywhere, so it isn't kept. Its count and placement are two more passes over the
+alphabet, each read and store checked.
+
 ## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,
