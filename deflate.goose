@@ -118,7 +118,7 @@ fn lz_write(z: Lz&, data: const u8[:], out: u8[>..]&) {
     var at = 0;
     while at < data.len {
         let take = min(WIN_SIZE - z.fill, data.len - at);
-        copy_from(z.win[z.fill..z.fill + take], data[at..at + take]);
+        z.win[z.fill..z.fill + take].move_from(data[at..at + take]);
         z.fill += take;
         at += take;
         lz_match(z, out, false);
@@ -370,7 +370,7 @@ fn add_match(z: Lz&, out: u8[>..]&, dist: i64, len: i64) {
 fn slide(z: Lz&, out: u8[>..]&) {
     if z.block_start < WSIZE { end_block(z, out, false); }
     let keep = z.fill - WSIZE;
-    copy_from(z.win[..keep], z.win[WSIZE..z.fill]);
+    z.win[..keep].move_from(z.win[WSIZE..z.fill]);
     z.fill = keep;
     z.pos -= WSIZE;
     z.block_start -= WSIZE;

@@ -73,6 +73,17 @@ users, is [architecture](architecture.md). Measurements are recorded in
   other C that costs 3 to 15 percent at levels 6 and 9 on an M1 Pro, and up to 3 at
   level 1 ([results](results-history.md#level-1s-load32-and-next-bucket-not-kept)).
   Task 008 looks for a form that wins under both (2026-10-23).
+- **The window's fills and slides copy with `move_from`; smaller copies with
+  `copy_from`.** `move_from` (spec §3.3) is a length check and a `memmove`, where std's
+  `copy_from` is an element loop that GCC keeps a byte at a time. With GCC 16 on an M1
+  Pro, the JSON bodies at level 1 got 9 to 12 percent faster, the gzip files 2 to 5, and
+  zstd 6 to 32. With Apple clang, every cell stayed within 1.7 percent but zstd level 3
+  on `x-ray`, 1 to 2 percent slower, from the zstd slide; the slide keeps `move_from`
+  for the 18 percent it gives GCC alone at zstd level 1 on `x-ray`, as `load32` is
+  tuned for GCC. A short copy costs less as a loop than as a call to `memmove`, so
+  `checksum.goose`'s buffer, `zstd_seq`'s literals, and the code lengths keep
+  `copy_from`
+  ([results](results-history.md#the-windows-copies-with-move_from), 2026-12-11).
 - **Encoding only.** Decoding is out of scope for now. goose-http doesn't decode request
   bodies, and accepting them needs limits against decompression bombs (2026-10-12).
 - **Bytes in, bytes out, streaming with flush.** A one-shot `compress`, and an `Encoder`

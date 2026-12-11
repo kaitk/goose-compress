@@ -1930,6 +1930,46 @@ faster at level 1. Level 3's output is 0.3251 of the 12-file corpus, against lib
 libzstd on the seven rate-test files. At level 3, libzstd is 1.11 to 1.26 times faster
 on six files; the package is 1.09 times faster on `x-ray`.
 
+### The window's copies with `move_from`
+
+2026-12-11, Goose `v2026.6`, macOS 27.2.1, with Apple clang 21.0.0
+(`clang-2100.4.1.1`) and with Homebrew GCC 16.2.0 (`CC=/opt/homebrew/bin/gcc-16`).
+The window fills in `compress.goose`, `deflate.goose`, and `zstd.goose`, and the
+DEFLATE and zstd slides, use `move_from`, a length check and a `memmove`, in place of
+std's `copy_from`, an element loop. Smaller copies keep `copy_from`. `bench/compare.sh
+origin/main HEAD`, `028dfb8` against `4c97732`, every output byte-identical, 5 rounds:
+bodies with `LEVELS="1 6"`, and `dickens`, `x-ray`, and `mozilla` with `RUNS=5`, gzip at
+levels 0, 1, and 6 and `FORMAT=zstd` at 1 and 3. A cell is the best round's median.
+Other agents shared the machine: the load average was 6.4 to 11.2 with clang and 7.5
+to 19.4 with GCC.
+
+| Input | Level | clang, `028dfb8` | clang, `4c97732` | GCC, `028dfb8` | GCC, `4c97732` |
+|---|---:|---:|---:|---:|---:|
+| `small100` | 1 | 2.12 | 2.13 | 2.62 | 2.59 |
+| `json25` | 1 | 9.26 | 9.19 | 13.68 | 12.45 |
+| `json40` | 1 | 12.96 | 12.74 | 18.97 | 16.96 |
+| `json50` | 1 | 15.35 | 15.26 | 22.76 | 20.12 |
+| `json40` | 6 | 28.43 | 27.95 | 36.27 | 34.33 |
+| `dickens` | 1 | 165.5 MB/s | 166.1 | 139.4 | 145.2 |
+| `mozilla` | 1 | 174.2 MB/s | 175.0 | 139.2 | 145.4 |
+| `x-ray` | 6 | 86.0 MB/s | 86.7 | 70.4 | 72.2 |
+| `dickens`, zstd | 1 | 269.7 MB/s | 268.9 | 186.0 | 213.0 |
+| `x-ray`, zstd | 1 | 666.2 MB/s | 680.7 | 367.4 | 486.7 |
+| `x-ray`, zstd | 3 | 141.7 MB/s | 140.4 | 94.0 | 99.9 |
+| `mozilla`, zstd | 1 | 379.9 MB/s | 381.7 | 255.3 | 309.8 |
+| `mozilla`, zstd | 3 | 218.3 MB/s | 219.2 | 154.7 | 173.2 |
+
+With GCC, which leaves `copy_from` as a byte loop, every cell gained: the JSON bodies
+9 to 12 percent at level 1 and 5 to 6 at level 6, `small100` 1 percent, the gzip
+files 2 to 5 percent, and zstd 6 to 32 percent. With clang, every cell is within 1.7
+percent but zstd on `x-ray`: level 1 2.2 percent faster, level 3 0.9 percent slower.
+Level 0, at 14 to 18 GB/s, moved within 5 percent either way under both compilers.
+zstd level 3 on `x-ray` measured 2.2, 1.9, 2.0, and 1.7 percent slower with clang in
+four earlier runs of 5 to 9 rounds, and the zstd slide is the cause: with the slide
+on `copy_from` and the fill on `move_from`, that cell measured 143.0 MB/s against
+142.9 at `028dfb8` and 140.1 at `4c97732`, but GCC's zstd level 1 on `x-ray` dropped
+from 484.4 to 410.9 MB/s. The slide keeps `move_from`.
+
 ## AMD Ryzen 7 5800X3D, WSL2
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads), Windows 11, Ubuntu 26.04.1 in

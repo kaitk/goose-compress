@@ -99,7 +99,7 @@ fn write(e: Encoder&, data: const u8[:], out: u8[>..]&) {
     var at = 0;
     if z.fill > 0 {
         let take = min(STORED_MAX - z.fill, data.len);
-        copy_from(z.win[z.fill..z.fill + take], data[..take]);
+        z.win[z.fill..z.fill + take].move_from(data[..take]);
         z.fill += take;
         at = take;
         guard z.fill == STORED_MAX else { return; }
@@ -110,7 +110,7 @@ fn write(e: Encoder&, data: const u8[:], out: u8[>..]&) {
         stored(out, data[at..at + STORED_MAX], false);
         at += STORED_MAX;
     }
-    copy_from(z.win[..data.len - at], data[at..]);
+    z.win[..data.len - at].move_from(data[at..]);
     z.fill = data.len - at;
 }
 

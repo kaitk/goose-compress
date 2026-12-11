@@ -141,7 +141,7 @@ fn write(e: ZstdEncoder&, data: const u8[:], out: u8[>..]&) {
     while at < data.len {
         if e.fill == ZSTD_WIN_SIZE { zstd_slide(e); }
         let take = min(ZSTD_WIN_SIZE - e.fill, data.len - at);
-        copy_from(e.win[e.fill..e.fill + take], data[at..at + take]);
+        e.win[e.fill..e.fill + take].move_from(data[at..at + take]);
         e.fill += take;
         at += take;
         while e.fill - e.pos > ZSTD_BLOCK_MAX {
@@ -186,7 +186,7 @@ fn zstd_slide(e: ZstdEncoder&) {
     let shift = e.pos - ZSTD_WINDOW;
     assert(shift >= ZSTD_SLIDE);
     let keep = e.fill - shift;
-    copy_from(e.win[..keep], e.win[shift..e.fill]);
+    e.win[..keep].move_from(e.win[shift..e.fill]);
     e.fill = keep;
     e.pos -= shift;
     e.base += shift;
