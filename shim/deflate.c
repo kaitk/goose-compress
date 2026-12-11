@@ -23,7 +23,10 @@ static inline int gc_ctz64(uint64_t x) { unsigned long i; _BitScanForward64(&i, 
 static inline int gc_log2(uint32_t x) { unsigned long i; _BitScanReverse(&i, x); return (int)i; }
 typedef uint32_t gc_u32;
 typedef uint16_t gc_u16;
+#define gc_always_inline __forceinline
 #else
+/* clang otherwise calls search out of line, twice a position. */
+#define gc_always_inline inline __attribute__((always_inline))
 #define gc_ctz64(x) __builtin_ctzll(x)
 #define gc_log2(x) (31 - __builtin_clz(x))
 /* Goose's data is packed, so a u32 slice can start at any address. */
@@ -183,8 +186,8 @@ static inline void link(gc_u16 *prev, uint32_t here, uint32_t old) {
 
 /* deflate.goose's search and walk: inserts p, then returns the longest match
    at p longer than floor, its distance in *dist, or 0. */
-static inline int64_t search(const uint8_t *win, gc_u32 *head, gc_u16 *prev, int64_t fill, uint32_t base,
-                             int64_t p, int64_t floor, int64_t depth, int64_t *dist) {
+static gc_always_inline int64_t search(const uint8_t *win, gc_u32 *head, gc_u16 *prev, int64_t fill,
+                                       uint32_t base, int64_t p, int64_t floor, int64_t depth, int64_t *dist) {
     *dist = 0;
     if (p + 4 > fill) return 0;
     uint32_t here = base + (uint32_t)p;

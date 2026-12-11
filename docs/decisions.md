@@ -69,7 +69,10 @@ users, is [architecture](architecture.md). Measurements are recorded in
   four Silesia files of five, and `x-ray` within 2 percent; the 100-byte body takes
   0.08 µs, 4 percent, more. Prefetching the next bucket, as the Goose search's `warm`
   load does, gave less on the M1 (2026-12-11,
-  [results](results-history.md#task-005-level-2s-matcher-in-c)).
+  [results](results-history.md#task-005-level-2s-matcher-in-c)). The search is forced
+  inline, which clang otherwise calls out of line: 14 to 15 percent off level 2 on
+  those bodies with clang, 2 with GCC (2026-12-11,
+  [results](results-history.md#task-005-level-2s-search-forced-inline)).
 - **`load32` is an `inline fn`, tuned for gcc.** Level 1 no longer reads through it
   (above); the chains do. Servers build with gcc, which doesn't
   inline the C `load32` on its own. With gcc on a Ryzen 7 5800X3D, the inline form

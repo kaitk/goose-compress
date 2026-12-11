@@ -1476,6 +1476,38 @@ off `json50` ([above](#task-005-the-huffman-build-in-end_block)); now it is slow
 everywhere, so it isn't kept. Its count and placement are two more passes over the
 alphabet, each read and store checked.
 
+### Task 005: level 2's search forced inline
+
+2026-12-11, branch `compress-speed`: `search` in `shim/deflate.c` marked always
+inline (`__forceinline` under MSVC), against `fbeb8d8`. clang called it out of line,
+twice a position; GCC inlined it. The same bytes. Goose `v2026.6`, macOS 27.2.1, the
+wrappers above, `bench/compare.sh` with `ROUNDS=5`, in µs a call. Two runs, the first
+`LEVELS="1 2 6"`, GCC at a load of 6.2 to 7.1 and clang at 4.8 to 5.8, the second
+`LEVELS="1 2"` on the three larger bodies, GCC at 4.4 to 5.0 and clang at 3.8 to 4.3,
+after the slash:
+
+| Body | Level | GCC `fbeb8d8` | GCC inline | clang `fbeb8d8` | clang inline |
+|---|---:|---:|---:|---:|---:|
+| `small100` | 1 | 1.69 | 1.70 | 1.54 | 1.54 |
+| `small100` | 2 | 1.98 | 1.98 | 1.79 | 1.65 |
+| `small100` | 6 | 1.93 | 1.93 | 1.75 | 1.75 |
+| `json25` | 1 | 8.77 / 8.83 | 8.80 / 8.84 | 8.26 / 8.16 | 8.21 / 8.16 |
+| `json25` | 2 | 9.67 / 9.64 | 9.48 / 9.42 | 8.78 / 8.71 | 7.48 / 7.46 |
+| `json25` | 6 | 19.21 | 19.18 | 17.46 | 17.47 |
+| `json40` | 1 | 12.39 / 12.38 | 12.40 / 12.32 | 11.62 / 11.57 | 11.65 / 11.54 |
+| `json40` | 2 | 12.68 / 12.57 | 12.37 / 12.34 | 11.55 / 11.53 | 9.91 / 9.91 |
+| `json40` | 6 | 30.50 | 30.16 | 27.09 | 26.91 |
+| `json50` | 1 | 14.75 / 14.89 | 14.95 / 14.81 | 13.90 / 13.90 | 13.87 / 13.86 |
+| `json50` | 2 | 14.67 / 14.61 | 14.36 / 14.34 | 13.52 / 13.48 | 11.57 / 11.59 |
+| `json50` | 6 | 39.49 | 39.34 | 34.29 | 34.11 |
+
+Level 2 takes 14 to 15 percent off the JSON bodies with clang and 2 to 2.5 percent with
+GCC, in both runs; the other levels don't use `search`. Silesia at level 2 by GCC,
+`ROUNDS=2`, 3 runs a round, in MB/s, load 4.0 to 4.1, gave the same bytes and the same
+speed within 1.3 percent: `dickens` 103.7 against 103.1, `xml` 319.7 against 321.9,
+`x-ray` 79.0 against 80.0, `mozilla` 150.5 against 149.8, `samba` 200.8 against 201.6.
+Kept.
+
 ## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,
