@@ -53,9 +53,11 @@ The encoder follows libdeflate's design:
 
 - **Matching.** Level 0 stores. Level 1 looks up 2-entry hash buckets and takes the
   longer match greedily. Levels 2 to 9 walk hash chains, comparing more candidates the
-  higher the level; levels 5 to 9 match lazily, trying one position on, and 8 and 9 two
-  positions on, before they take a match. The default is 6. Level 1's loop is C,
-  `shim/deflate.c`, which gives the same matches the Goose did.
+  higher the level from 3; levels 2 and 5 to 9 match lazily, trying one position on,
+  and 8 and 9 two positions on, before they take a match. Level 2 is tuned for small
+  responses: a shallow lazy search that skips hashing inside matches longer than 6
+  bytes, for fewer bytes than level 1 at little more time. The default is 6. Level 1's
+  loop is C, `shim/deflate.c`, which gives the same matches the Goose did.
 - **The window** holds 32 KB of history and 32 KB of input, and slides when it fills.
   The hash table holds stream offsets rather than window positions, so a slide rewrites
   nothing, and every candidate is compared, so a stale entry costs a probe, never a

@@ -25,12 +25,12 @@
 lazy, level 1: 18 bytes
    4b 4c 4a 4e 89 48 4a 4e 49 4d 4b cf 88 04 71 40
    0c 00
-lazy, level 2: the same: ok
 lazy, level 3: the same: ok
 lazy, level 4: the same: ok
-lazy, level 5: 17 bytes
+lazy, level 2: 17 bytes
    4b 4c 4a 4e 89 48 4a 4e 49 4d 4b cf 88 4c 84 32
    00
+lazy, level 5: the same: ok
 lazy, level 6: the same: ok
 lazy, level 7: the same: ok
 lazy, level 8: the same: ok

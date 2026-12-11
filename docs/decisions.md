@@ -137,11 +137,17 @@ users, is [architecture](architecture.md). Measurements are recorded in
   to 0.8 percent smaller, and every rate measured faster on the Ryzen, by up to 22
   percent at levels 6 and 9 on `x-ray`; the M1 Pro gained on two files of four (task
   001 step 4). It costs 131,072 bytes a stream, taken as worth it (2026-10-12).
-- **Every position inside a match is hashed, at every level.** Skipping them at level 1
-  made output 3 to 8 percent larger on six Silesia files of seven; hashing only inside
-  matches of up to 32 bytes was faster only on the most compressible files (`nci` 17
-  percent, `xml` 9 percent), where level 1 is fastest already, and 2.6 percent larger
-  on `nci` (`docs/results-history.md`, task 001 step 4, 2026-10-12).
+- **Every position inside a match is hashed, at every level but 2.** Skipping them at
+  level 1 made output 3 to 8 percent larger on six Silesia files of seven; hashing only
+  inside matches of up to 32 bytes was faster only on the most compressible files
+  (`nci` 17 percent, `xml` 9 percent), where level 1 is fastest already, and 2.6
+  percent larger on `nci` (`docs/results-history.md`, task 001 step 4, 2026-10-12).
+  Level 2 hashes the positions inside a match only for matches of up to 6 bytes, as
+  mojo-http's level 2 and zlib's `max_insert_length` do: on the JSON bodies, hashing
+  every one made its lazy search 33 to 49 percent slower for 0.4 to 1.3 percent less
+  output ([results](results-history.md#the-level-for-servers), 2026-12-11). A skipped
+  position's chain slot keeps an older link, which costs a search a probe, never a
+  wrong match.
 - **Hash chains as the low 16 bits of offsets, after libdeflate's `hc_matchfinder`.**
   From level 2, each stream offset's slot (offset modulo 32,768) holds the low 16 bits
   of the previous offset in its bucket, or of the offset 32,768 back when that one is
@@ -213,7 +219,7 @@ users, is [architecture](architecture.md). Measurements are recorded in
   out 0 to 4 bytes smaller at the same time, Silesia 0.3 to 0.7 percent larger, and
   `x-ray` 20 percent faster; the gain on Zen 2 is estimated, not measured
   ([results](results-history.md#task-005-level-1-for-servers-on-an-m1-pro), 2026-12-11).
-  Levels 2 to 9 search the hash chains with libdeflate's
+  Levels 3 to 9 search the hash chains with libdeflate's
   depth (the most candidates compared) and nice length (the length that ends a
   search). Levels 5 to 7 match lazily: after a match, a search one position on
   (at half the depth) may find a better one, and the encoder emits a literal and
@@ -226,12 +232,24 @@ users, is [architecture](architecture.md). Measurements are recorded in
   16, nice 32) were 22 to 30 percent faster on four Silesia files and no faster on
   `x-ray`, for up to 4.7 percent more output, on `xml` (`docs/results-history.md`). `compress` runs the streaming encoder, so a stream that isn't
   flushed gives the same bytes either way (task 001 step 4, 2026-10-12).
+  Level 2 is for small responses, such as HttpArena's json-comp profile, whose score
+  falls with the square of a response's bytes. It is mojo-http's level 2: lazy at
+  depth 4 and nice length 16, hashing inside matches of up to 6 bytes only. On the 4 to
+  8 KB JSON bodies it gives 4 to 7 percent fewer bytes than level 1 for about 2 µs
+  more a call on an M1 Pro, and is both smaller and 16 to 26 percent faster than
+  libdeflate's greedy level 2 (depth 6, nice 10), which it replaces. Elsewhere it
+  trades: on Silesia, `dickens` and `x-ray` 5 to 6 percent slower, `xml`, `mozilla`,
+  and `samba` 10 to 24 percent faster, with output from 2.2 percent smaller to 2.8
+  percent larger; input that repeats in long runs, which the other levels find
+  inside earlier matches, comes out up to 17 percent larger than level 1's
+  ([results](results-history.md#task-005-level-2-for-servers), 2026-12-11).
 
   | Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
   |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-  | Search | 2-entry bucket | greedy | greedy | greedy | lazy | lazy | lazy | lazy2 | lazy2 |
-  | Maximum candidates | 2 | 6 | 12 | 16 | 16 | 35 | 100 | 300 | 600 |
-  | Nice length | 32 | 10 | 14 | 30 | 30 | 65 | 130 | 258 | 258 |
+  | Search | 2-entry bucket | lazy | greedy | greedy | lazy | lazy | lazy | lazy2 | lazy2 |
+  | Maximum candidates | 2 | 4 | 12 | 16 | 16 | 35 | 100 | 300 | 600 |
+  | Nice length | 32 | 16 | 14 | 30 | 30 | 65 | 130 | 258 | 258 |
+  | Hashed inside matches up to | 258 | 6 | 258 | 258 | 258 | 258 | 258 | 258 | 258 |
 - **A match found ahead is held across writes.** When a lazy level takes the match
   one or two positions on, it keeps it in the stream until that position is matched,
   which may be in the next write. With the lookahead, this keeps a stream's bytes

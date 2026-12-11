@@ -39,6 +39,12 @@ ZSTD_WINDOW = 1 << 17
 # DEFLATE and in zstd.
 STRONG_LEVEL = 6
 ZSTD_STRONG_LEVEL = 3
+# DEFLATE level 2 hashes no position inside a match longer than 6 bytes, so on
+# input that repeats in long runs it misses matches the other levels find: a
+# match of 258 in a run of one byte reaches back 258, not 1. Its limits where
+# they differ from inputs()'s.
+LEVEL2_LIMITS = {"a run of one byte": 0.0048, "a 1000-byte block, repeated": 0.0115,
+                 "copies within 40 KB": 0.43}
 
 
 def text(n):
@@ -446,6 +452,7 @@ def main():
         for name, data, limit, zlimit in inputs():
             for fmt, level in runs:
                 lim = (level_limit(zlimit, level, ZSTD_STRONG_LEVEL) if fmt == "zstd"
+                       else LEVEL2_LIMITS.get(name, level_limit(limit, level)) if level == 2
                        else level_limit(limit, level))
                 for pname, plan in [("one-shot", None)] + list(plans(len(data))):
                     try:

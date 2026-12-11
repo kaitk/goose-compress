@@ -116,8 +116,8 @@ table with the reason, and return to a release once one includes the fix.
    (RFC 1951's canonical-code example, optimal lengths, and Fibonacci frequencies cut
    to 15 and 7 bits), the exact bytes of small streams at level 0 and of small fixed
    and dynamic Huffman streams at level 1, what the levels match differently (level 1
-   tries a bucket's 2 newest entries and level 2 follows the chain past them; levels 5
-   and up take a literal for a longer match one byte on), and matches at distance
+   tries a bucket's 2 newest entries and level 2 follows the chain past them; level 2 and
+   levels 5 and up take a literal for a longer match one byte on), and matches at distance
    32,768. `test/stream/` checks flushes, `reset`, and that a stream's bytes don't
    depend on how its input was split across writes, at levels 0, 1, 2, 6, and 9; and
    that streams one after another through one encoder, reset between them, code as

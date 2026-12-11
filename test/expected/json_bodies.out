@@ -1,8 +1,12 @@
 small100 (100 bytes), level 1: 108
+small100 (100 bytes), level 2: 108
 small100 (100 bytes), level 6: 108
 json25 (4190 bytes), level 1: 1004
+json25 (4190 bytes), level 2: 966
 json25 (4190 bytes), level 6: 938
 json40 (6707 bytes), level 1: 1420
+json40 (6707 bytes), level 2: 1326
 json40 (6707 bytes), level 6: 1273
 json50 (8397 bytes), level 1: 1700
+json50 (8397 bytes), level 2: 1574
 json50 (8397 bytes), level 6: 1483

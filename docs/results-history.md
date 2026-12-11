@@ -1161,6 +1161,48 @@ increments of length 0's next code through memory: 20 to 27 percent slower. The
 gather without the branch takes 3 to 4 percent off the 100-byte body with GCC and
 adds 2 to 4 percent with clang, in two runs each.
 
+### Task 005: level 2 for servers
+
+2026-12-11, branch `compress-speed`: level 2 becomes `d4n16i6`, lazy at depth 4 and
+nice length 16, hashing inside matches of up to 6 bytes
+([decisions](decisions.md#settled)), against `c6f6006`. Goose `v2026.6`, macOS
+27.2.1, the GCC and clang wrappers above. The builds differ in output, so they ran in
+5 alternating rounds by the script of `bench/compare.sh`'s shape described above,
+`bench/json.goose`'s 41 batches of 500 calls a cell, the best round's median, in µs a
+call, with the gzip output's bytes. GCC at a load of 8.3 to 11.2, then clang at 10.0
+to 11.9:
+
+| Body | Level 1 | Level 2 before | Level 2 | GCC level 1 | GCC before | GCC level 2 | clang level 1 | clang before | clang level 2 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `small100` | 108 B | 108 | 108 | 1.87 | 2.08 | 2.08 | 1.70 | 1.91 | 1.90 |
+| `json25` | 1,004 | 1,001 | 966 | 8.87 | 13.16 | 10.74 | 8.38 | 11.91 | 10.00 |
+| `json40` | 1,420 | 1,406 | 1,326 | 12.35 | 19.33 | 14.49 | 11.73 | 17.02 | 13.50 |
+| `json50` | 1,700 | 1,689 | 1,574 | 14.63 | 23.40 | 17.23 | 13.97 | 20.78 | 16.04 |
+
+Level 2 takes 1.9 to 2.6 µs a call more than level 1 with GCC, 1.6 to 2.1 with clang,
+for 4 to 7 percent fewer bytes. Hashing also a long match's last position, so a run's
+next match can reach back 1, gave 967, 1,324, and 1,570 bytes, at 11.12, 15.04, and
+17.94 µs with GCC and 10.29, 13.96, and 16.67 with clang in the same rounds: 3 to 4
+percent slower. It isn't kept.
+
+Silesia at level 2 by GCC, against `c6f6006`, best of 2 alternating rounds of 3 runs of
+`bench/bench.goose`, in MB/s, load 6.8 to 7.7:
+
+| File | Bytes before | Bytes | MB/s before | MB/s |
+|---|---:|---:|---:|---:|
+| `dickens` | 4,056,450 | 4,123,242 | 101.3 | 95.1 |
+| `x-ray` | 6,282,402 | 6,260,354 | 88.6 | 83.8 |
+| `xml` | 847,100 | 828,239 | 240.4 | 297.9 |
+| `mozilla` | 19,918,640 | 20,054,240 | 133.7 | 147.2 |
+| `samba` | 5,725,947 | 5,883,492 | 173.0 | 190.5 |
+
+`scripts/roundtrip.py`'s inputs, gzip one-shot, in bytes at levels 1, 2, and 6:
+`text` 22,700, 23,163, and 18,667; `copies within 40 KB` 72,034, 84,335, and 70,666; a
+1,000-byte block repeated, 2,659, 3,273, and 2,659; a run of 300,000 bytes of one
+byte, 376, 1,398, and 376. The positions level 2 doesn't hash are where the other
+levels find these matches, so the script holds level 2 to looser limits on the last
+three.
+
 ## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,
