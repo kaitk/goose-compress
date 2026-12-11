@@ -76,8 +76,8 @@ Several agents work in these repositories at once (2026-10-20).
   the best Goose for it ([decisions](docs/decisions.md), 2026-10-23). The C is in
   `shim/`, built through `compress.build`, and gives the Goose code's output byte for
   byte; `bench/compare.sh` checks that. Today that's CRC-32's carryless multiply,
-  `shim/crc32.c`, with the Goose tables as its fallback, and level 1's matcher and the
-  symbol coder, `shim/deflate.c`.
+  `shim/crc32.c`, with the Goose tables as its fallback, and level 1's and level 2's
+  matchers and the symbol coder, `shim/deflate.c`.
 - The encoders stay the package's own: no proxy to libdeflate, zlib-ng, or libzstd.
   Those libraries, and klauspost/compress in Go, belong in `bench/`, as what the package
   is measured against.

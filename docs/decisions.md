@@ -63,6 +63,13 @@ users, is [architecture](architecture.md). Measurements are recorded in
   Prefetching the next bucket, as libdeflate does, cost 2 percent in a server. The
   trade-off: level 1 and the symbol coder are no longer Goose to measure
   ([results](results-history.md#level-1-and-the-symbol-coder-in-c), 2026-10-23).
+  Level 2's matcher followed, as `gc_match_lazy`: `match_chains` and its search at
+  level 2's parameters, which live in the C. On an M1 Pro it takes 8 to 17 percent
+  off the 4 to 8 KB JSON bodies with GCC and clang and runs 7 to 15 percent faster on
+  four Silesia files of five, and `x-ray` within 2 percent; the 100-byte body takes
+  0.08 µs, 4 percent, more. Prefetching the next bucket, as the Goose search's `warm`
+  load does, gave less on the M1 (2026-12-11,
+  [results](results-history.md#task-005-level-2s-matcher-in-c)).
 - **`load32` is an `inline fn`, tuned for gcc.** Level 1 no longer reads through it
   (above); the chains do. Servers build with gcc, which doesn't
   inline the C `load32` on its own. With gcc on a Ryzen 7 5800X3D, the inline form

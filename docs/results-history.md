@@ -1203,6 +1203,36 @@ byte, 376, 1,398, and 376. The positions level 2 doesn't hash are where the othe
 levels find these matches, so the script holds level 2 to looser limits on the last
 three.
 
+### Task 005: level 2's matcher in C
+
+2026-12-11, branch `compress-speed`: `gc_match_lazy` in `shim/deflate.c`, level 2's
+`match_chains` with its search, against `e9c4838`, its Goose. Both give the same bytes
+on the bodies and files below, and on `scripts/roundtrip.py`'s inputs at level 2,
+one-shot, in 257-byte writes, and flushed every 1,000 bytes. `bench/compare.sh` with
+`ROUNDS=5 LEVELS=2`, the wrappers above, macOS 27.2.1, a cell the best round's median
+in µs a call; two GCC runs, at a load of 3.9 to 4.0 and of 6.0 to 6.1, then clang at
+3.9 to 4.7:
+
+| Body | Bytes | GCC `e9c4838` | GCC C | GCC `e9c4838` | GCC C | clang `e9c4838` | clang C |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `small100` | 108 | 2.09 | 2.16 | 2.18 | 2.26 | 1.91 | 1.99 |
+| `json25` | 966 | 11.11 | 9.92 | 11.36 | 10.13 | 10.32 | 9.44 |
+| `json40` | 1,326 | 14.97 | 12.88 | 15.33 | 13.09 | 13.99 | 12.27 |
+| `json50` | 1,574 | 17.79 | 14.92 | 18.21 | 15.04 | 16.51 | 14.28 |
+
+Silesia at level 2 by GCC, `ROUNDS=2`, 5 runs a round, in MB/s, load 5.3 to 6.0:
+`dickens` 104.5 against 91.0, `x-ray` 79.0 against 80.1, `xml` 318.8 against 280.3,
+`mozilla` 151.7 against 141.5, and `samba` 203.0 against 182.8. The C is kept
+([decisions](decisions.md#settled)).
+
+The 100-byte body is 0.07 to 0.08 µs slower in every run; its cause wasn't found.
+Prefetching the next position's bucket in the search, as the Goose search's `warm`
+load does, gave, GCC at a load of 3.6 to 3.8 then clang at 3.1 to 3.2: 2.19, 10.22,
+13.22, and 15.36 against `e9c4838`'s 2.11, 11.13, 15.06, and 17.84, and with clang
+2.02, 9.53, 12.51, and 14.52 against 1.93, 10.38, 13.95, and 16.70, less than without
+it. It is on branch `exp-lazy-prefetch`, to measure on Zen 2, whose 32 KB L1 holds
+less of the level's 256 KB hash table than the M1's 128 KB.
+
 ## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,

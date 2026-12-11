@@ -3,8 +3,8 @@
 Compression package for [Goose](https://github.com/aardappel/goose): gzip, zlib, raw
 DEFLATE, and zstd encoders, bytes in and bytes out, with a streaming encoder that
 flushes. The encoders are the package's own: Goose, with C for the loops where C
-measures faster, which are CRC-32's carryless multiply, DEFLATE level 1's matcher,
-and the Huffman symbol coder, each giving the Goose code's output byte for byte
+measures faster, which are CRC-32's carryless multiply, DEFLATE level 1's and level
+2's matchers, and the Huffman symbol coder, each giving the Goose code's output byte for byte
 ([decisions](docs/decisions.md)). Its first user is
 [goose-http](https://github.com/kaitk/goose-http), which compresses responses with it.
 

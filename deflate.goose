@@ -30,16 +30,14 @@ let LIT_CODES = 286;
 let DIST_CODES = 30;
 let END_BLOCK = 256;
 
-// How each level from 1 matches, after libdeflate's levels from 3: how many
-// candidates a search compares at most, the length that ends a search, how
+// How each level from 3 matches, after libdeflate's levels: how many
+// candidates a search compares at most, the length that ends a search, and how
 // many positions after a match it looks for a better one (0 greedy, 1 lazy, 2
-// lazy2), and the longest match whose inside positions are inserted into the
-// chains. Level 1 keeps no chains (match_fast); level 2 is tuned for small
-// bodies (docs/decisions.md, "Levels follow libdeflate's").
-let DEPTH = [0, 1, 4, 12, 16, 16, 35, 100, 300, 600];
-let NICE = [0, MAX_MATCH, 16, 14, 30, 30, 65, 130, MAX_MATCH, MAX_MATCH];
-let LAZY = [0, 0, 1, 0, 0, 1, 1, 1, 2, 2];
-let INSERT = [0, 0, 6, MAX_MATCH, MAX_MATCH, MAX_MATCH, MAX_MATCH, MAX_MATCH, MAX_MATCH, MAX_MATCH];
+// lazy2). Level 1 keeps no chains (match_fast), and level 2, tuned for small
+// bodies, is shim/deflate.c's gc_match_lazy (match_lazy).
+let DEPTH = [0, 0, 0, 12, 16, 16, 35, 100, 300, 600];
+let NICE = [0, 0, 0, 14, 30, 30, 65, 130, MAX_MATCH, MAX_MATCH];
+let LAZY = [0, 0, 0, 0, 0, 1, 1, 1, 2, 2];
 
 // The state of a stream at levels 1 and up, inside Encoder.
 struct Lz {
@@ -158,6 +156,8 @@ fn lz_match(z: Lz&, out: u8[>..]&, flushing: bool) {
     let end = if flushing { z.fill } else { z.fill - LOOKAHEAD + 1 };
     if z.level == 1 {
         match_fast(z, out, end);
+    } else if z.level == 2 {
+        match_lazy(z, out, end);
     } else {
         match_chains(z, out, end);
     }
@@ -190,10 +190,38 @@ struct Fast { fill: i64, end: i64, pos: i64, nsym: i64, extra: i64, base: u32 }
 extern fn match_fast_c(win: const u8[:], head: u32[:], syms: u32[:], lfreq: u32[:],
                        dfreq: u32[:], f: Fast&) = "gc_match_fast";
 
-// Levels 2 to 9: searches along the hash chains, and at a lazy level takes a
-// literal where the match one or two positions on is better. A position is
-// inserted into the chains once, as it is searched or skipped inside a match,
-// except inside a match longer than INSERT.
+// Level 2, in shim/deflate.c's gc_match_lazy: match_chains lazy at depth 4 and
+// nice length 16, inserting the positions inside a match only for matches of
+// up to 6 bytes. It returns here to end a full block.
+fn match_lazy(z: Lz&, out: u8[>..]&, end: i64) {
+    var f = Lazy { fill: z.fill, end: end, pos: z.pos, nsym: z.nsym, extra: z.extra,
+                   ahead_len: z.ahead_len, ahead_dist: z.ahead_dist, base: z.base };
+    while f.pos < end {
+        match_lazy_c(z.win, z.head, z.prev, z.syms, z.lfreq, z.dfreq, f);
+        z.pos = f.pos;
+        z.nsym = f.nsym;
+        z.extra = f.extra;
+        if z.nsym == SYM_MAX {
+            end_block(z, out, false);
+            f.nsym = 0;
+            f.extra = 0;
+        }
+    }
+    z.ahead_len = f.ahead_len;
+    z.ahead_dist = f.ahead_dist;
+}
+
+// gc_match_lazy's state: Fast's, and the match found ahead, as in Lz.
+struct Lazy { fill: i64, end: i64, pos: i64, nsym: i64, extra: i64, ahead_len: i64,
+              ahead_dist: i64, base: u32 }
+
+extern fn match_lazy_c(win: const u8[:], head: u32[:], prev: u16[:], syms: u32[:],
+                       lfreq: u32[:], dfreq: u32[:], f: Lazy&) = "gc_match_lazy";
+
+// Levels 3 to 9: searches along the hash chains, and at a lazy level takes a
+// literal where the match one or two positions on is better. Every position
+// is inserted into the chains once, as it is searched or skipped inside a
+// match.
 fn match_chains(z: Lz&, out: u8[>..]&, end: i64) {
     let depth = DEPTH[z.level];
     let nice = NICE[z.level];
@@ -236,9 +264,7 @@ fn match_chains(z: Lz&, out: u8[>..]&, end: i64) {
             }
         }
         add_match(z, out, dist, len);
-        if len <= INSERT[z.level] {
-            for i in p + 1 + done..min(p + len, z.fill - 3) { insert(z, i); }
-        }
+        for i in p + 1 + done..min(p + len, z.fill - 3) { insert(z, i); }
     }
 }
 
