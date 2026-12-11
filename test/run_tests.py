@@ -4,12 +4,11 @@
 Each test/<area>/<name>.goose is a program. The runner compiles them to C in
 batches, a `goose --multi-test` run per batch, at -O0 and at -O2; builds each
 with the C compiler `goose toolchain` names, against the Goose runtime compiled
-once per level; and runs each as a process of its own, all in parallel. A run
-passes when its stdout is test/expected/<name>.out, every nonblank line of
+once per level; and runs each as a process of its own, all in parallel. A
+test's C at -O0 is built with GS_DEBUG=1, Goose's debug checks. A run passes
+when its stdout is test/expected/<name>.out, every nonblank line of
 test/expected/<name>.stderr, if there is one, occurs in its stderr, and it
-exits 0, or not 0 where test/expected/<name>.aborts exists. A test whose first
-line has `runtime-debug` runs again at each level with its C built with
-GS_DEBUG=1, Goose's debug checks, as Goose's own fixtures with that marker do.
+exits 0, or not 0 where test/expected/<name>.aborts exists.
 
 A file with `// error: <message>` lines is a fixture that must not compile:
 `goose --multi-test --check` must exit 1, with each message in its diagnostics.
@@ -95,7 +94,10 @@ class CC:
             return run([self.path, *self.opt(level), "/std:c11", "/c", source, f"/Fo:{obj}"])
         return run([self.path, *self.opt(level), "-c", source, "-o", obj])
 
-    def link(self, sources, exe, level, debug=False):
+    def link(self, sources, exe, level):
+        # Goose's debug overflow and range checks, as `goose build --debug`
+        # turns them on, in the test's own C.
+        debug = level == 0
         if self.msvc:
             defines = ["/DGS_DEBUG=1"] if debug else []
             return run([self.path, *self.opt(level), *defines, *sources, f"/Fe:{exe}",
@@ -205,11 +207,11 @@ class Tests:
             built[level].append(obj)
         return built
 
-    def build_and_run(self, test, level, runtime, debug=False):
+    def build_and_run(self, test, level, runtime):
         """(build failure, or None; exit code, stdout, stderr of the run)."""
         cfile = OUT / f"O{level}" / f"{test.stem}.c"
-        exe = cfile.with_name(test.stem + ("-debug" if debug else "") + EXE)
-        code, out, err = self.cc.link([cfile, *runtime], exe, level, debug)
+        exe = cfile.with_suffix(EXE)
+        code, out, err = self.cc.link([cfile, *runtime], exe, level)
         if code != 0:
             return out + err, None
         return None, run([exe])
@@ -227,19 +229,17 @@ class Tests:
                 if code != 0:
                     self.report(f, f"-O{level}", "doesn't compile", out + err)
                 else:
-                    for debug in (False, True) if runtime_debug(f) else (False,):
-                        runs[f, level, debug] = self.pool.submit(
-                            self.build_and_run, f, level, runtime[level], debug)
-        for (f, level, debug), future in sorted(runs.items(),
-                                                key=lambda r: (str(r[0][0]), *r[0][1:])):
-            label = f"-O{level}" + (" GS_DEBUG=1" if debug else "")
+                    runs[f, level] = self.pool.submit(self.build_and_run, f, level,
+                                                      runtime[level])
+        for (f, level), future in sorted(runs.items(), key=lambda r: (str(r[0][0]), r[0][1])):
             failure, result = future.result()
             if failure is not None:
-                self.report(f, label, "C compiler failed", failure)
+                self.report(f, f"-O{level}", "C compiler failed", failure)
             else:
-                self.check_run(f, label, *result)
+                self.check_run(f, level, *result)
 
-    def check_run(self, test, label, code, out, err):
+    def check_run(self, test, level, code, out, err):
+        label = f"-O{level}"
         expected = EXPECTED / f"{test.stem}.out"
         aborts = (EXPECTED / f"{test.stem}.aborts").exists()
         if aborts and code == 0:
@@ -252,7 +252,7 @@ class Tests:
             missing = [l for l in lines if l and l not in err]
             if missing:
                 return self.report(test, label, f"stderr lacks {missing}", err)
-        if self.bless and label == f"-O{self.levels[0]}":
+        if self.bless and level == self.levels[0]:
             if not expected.exists() or joined(expected.read_text(encoding="utf-8")) != joined(out):
                 with open(expected, "w", encoding="utf-8", newline="\n") as f:
                     f.write(joined(out) + "\n")
@@ -266,14 +266,6 @@ class Tests:
                                         "expected", "got", lineterm="")
             return self.report(test, label, "stdout differs", "\n".join(diff))
         self.report(test, label)
-
-
-def runtime_debug(test):
-    """Whether the test's first line asks, as Goose's own fixtures do, for a
-    run of its C built with GS_DEBUG=1 too: Goose's debug range and overflow
-    checks, which `goose build --debug` turns on."""
-    with open(test, encoding="utf-8") as f:
-        return "runtime-debug" in f.readline()
 
 
 def find_tests(names):
