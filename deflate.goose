@@ -80,6 +80,12 @@ struct Lz {
     lfreq: u32[LIT_CODES],
     dfreq: u32[DIST_CODES],
     extra: i64,
+    // end_block's codes and header, kept here because a local's literal zeroes
+    // and copies it at each block (docs/goose-findings.md). Each block sets
+    // every entry it reads.
+    lit: Huff,
+    dist: Huff,
+    hd: Header,
     win: u8[WIN_SIZE],
 }
 
@@ -435,11 +441,11 @@ fn end_block(z: Lz&, out: u8[>..]&, last: bool) {
     let extra = z.extra;
     lfreq[END_BLOCK] = 1;
 
-    var lit = Huff { .. };
-    var dist = Huff { .. };
+    let lit .= z.lit;
+    let dist .= z.dist;
+    let hd .= z.hd;
     huff_build(lfreq, lit, 15);
     huff_build(dfreq, dist, 15);
-    var hd = Header { .. };
     let dynamic = 3 + plan_header(lit, dist, hd) + code_bits(lfreq, lit) +
                   code_bits(dfreq, dist) + extra;
     let fixed = 3 + code_bits(lfreq, FIXED_LIT) + code_bits(dfreq, FIXED_DIST) + extra;
