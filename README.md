@@ -8,9 +8,8 @@ measures faster, which are CRC-32's carryless multiply, DEFLATE level 1's and le
 ([decisions](docs/decisions.md)). Its first user is
 [goose-http](https://github.com/kaitk/goose-http), which compresses responses with it.
 
-For DEFLATE, level 1 finds LZ77 matches in 2-entry hash buckets; levels 2 to 9
-search hash chains, and at level 2 and from level 5 match lazily, after libdeflate's
-design. Each block is coded with a dynamic Huffman code built from it, the fixed code,
+For DEFLATE, levels 1 to 9 find LZ77 matches along hash chains, and at level 2 and
+from level 5 match lazily, after libdeflate's design. Each block is coded with a dynamic Huffman code built from it, the fixed code,
 or stored, whichever is shortest. For zstd, levels 1 and 3 follow libzstd's fast and double-fast matchers,
 and each block's literals and sequences are coded with tables chosen for it.
 
@@ -74,9 +73,10 @@ All in namespace `compress`. Output is appended to a `u8[>..]` the caller owns.
   `deflate`), `compress::RAW` (RFC 1951 alone), and `compress::ZSTD` (RFC 8878).
 - **DEFLATE levels**: 0 stores; 1 to 9 compress, with higher levels searching more
   candidates and using lazy matching from level 5,
-  and `compress::DEFAULT_LEVEL` is 6, as zlib's. Level 2 is for small HTTP responses,
-  such as JSON bodies of a few KB: a shallow lazy search, with smaller output than
-  level 1 for a little more time ([decisions](docs/decisions.md)). Each block is
+  and `compress::DEFAULT_LEVEL` is 6, as zlib's. Levels 1 and 2 are for small HTTP
+  responses, such as JSON bodies of a few KB: level 1 a shallow greedy search, and
+  level 2 a shallow lazy one, with smaller output than level 1 for a little more time
+  ([decisions](docs/decisions.md)). Each block is
   coded with a dynamic Huffman code, the fixed code, or stored, whichever is shortest, so incompressible
   input grows by about 5 bytes every 16 KB.
 - **`compress::compress(data, out, format = GZIP, level = DEFAULT_LEVEL)`**: compresses
@@ -205,7 +205,7 @@ zstd_fse.goose       zstd's FSE tables, normalized counts, and table description
 checksum.goose       CRC-32, Adler-32, and XXH64
 compress.build       the C that goose build compiles: shim/
 shim/                crc32.c, CRC-32 on the carryless multiply; deflate.c, level 1's
-                     matcher and the symbol coder
+                     and level 2's matchers and the symbol coder
 test/                unit tests, and encode.goose, which scripts/roundtrip.py drives
 scripts/             test scripts
 bench/               the C harness for libdeflate, zlib-ng, and libzstd, the Go one for

@@ -49,7 +49,7 @@ users, is [architecture](architecture.md). Measurements are recorded in
   ([results](results-history.md#crc-32-on-pmull)). The trade-off: a C compiler for one
   function (2026-10-23).
 - **Level 1's matcher and the symbol coder in C.** `shim/deflate.c`'s `gc_match_fast`
-  is level 1's loop, and `gc_put_syms` codes every level's dynamic and fixed blocks,
+  was level 1's loop, now `gc_match_greedy` (below), and `gc_put_syms` codes every level's dynamic and fixed blocks,
   each the Goose code's algorithm step for step, so the output is the same byte for
   byte. Goose keeps the stream, where blocks end, and the Huffman codes. The shim is
   plain C, which runs on every CPU, so nothing falls back. With gcc 15.2
@@ -126,8 +126,7 @@ users, is [architecture](architecture.md). Measurements are recorded in
   hash table of 262,144, hash chains of 65,536, a block of symbols of 65,536, the
   block's symbol counts, 1,264, its two codes and header, 3,888, the length pass's
   scratch, 2,304, and the symbol coder's buffer, 4,104, plus scalar state.
-  Level 0 keeps its pending input in the window, and level 1 leaves the chains and
-  the hash table's second half unused.
+  Level 0 keeps its pending input in the window.
   zlib's defaults take 256 KB and a few more, by its own formula. The chains added 65,566 bytes to step 2's
   262,484 (task 001 step 4, 2026-10-12), the larger hash table 131,072 more, and
   counting symbols as they're added 1,272 more, and carrying the next position's
@@ -153,7 +152,7 @@ users, is [architecture](architecture.md). Measurements are recorded in
   positions a lazy level looks ahead, the longest match, and the 4 bytes hashed at its
   last position, so a match never depends on how much input a write brought. A flush
   or finish matches to the end of the input (task 001 steps 2 and 4, 2026-10-12).
-- **The hash table holds stream offsets, not window positions.** From level 2 it uses
+- **The hash table holds stream offsets, not window positions.** It uses
   2^16 `u32` entries, as libdeflate's chains use, of each bucket's latest offset modulo 2^32,
   hashed from 4 bytes. Every candidate is compared, so an entry that is stale or from
   4 GB back costs a probe and never gives a wrong match, and a slide rewrites nothing.
@@ -163,19 +162,20 @@ users, is [architecture](architecture.md). Measurements are recorded in
   to 0.8 percent smaller, and every rate measured faster on the Ryzen, by up to 22
   percent at levels 6 and 9 on `x-ray`; the M1 Pro gained on two files of four (task
   001 step 4). It costs 131,072 bytes a stream, taken as worth it (2026-10-12).
-- **Every position inside a match is hashed, at every level but 2.** Skipping them at
-  level 1 made output 3 to 8 percent larger on six Silesia files of seven; hashing only
-  inside matches of up to 32 bytes was faster only on the most compressible files
-  (`nci` 17 percent, `xml` 9 percent), where level 1 is fastest already, and 2.6
-  percent larger on `nci` (`docs/results-history.md`, task 001 step 4, 2026-10-12).
+- **Every position inside a match is hashed, from level 3.** Skipping them at the
+  bucket matcher level 1 had then made output 3 to 8 percent larger on six Silesia
+  files of seven; hashing only inside matches of up to 32 bytes was faster only on the
+  most compressible files (`nci` 17 percent, `xml` 9 percent), and 2.6 percent larger
+  on `nci` (`docs/results-history.md`, task 001 step 4, 2026-10-12).
   Level 2 hashes the positions inside a match only for matches of up to 6 bytes, as
   mojo-http's level 2 and zlib's `max_insert_length` do: on the JSON bodies, hashing
   every one made its lazy search 33 to 49 percent slower for 0.4 to 1.3 percent less
-  output ([results](results-history.md#the-level-for-servers), 2026-12-11). A skipped
-  position's chain slot keeps an older link, which costs a search a probe, never a
-  wrong match.
+  output ([results](results-history.md#the-level-for-servers), 2026-12-11). Level 1
+  does so for matches of up to 5 bytes, as zlib's level 2 does (2026-12-11, below). A
+  skipped position's chain slot keeps an older link, which costs a search a probe,
+  never a wrong match.
 - **Hash chains as the low 16 bits of offsets, after libdeflate's `hc_matchfinder`.**
-  From level 2, each stream offset's slot (offset modulo 32,768) holds the low 16 bits
+  Each stream offset's slot (offset modulo 32,768) holds the low 16 bits
   of the previous offset in its bucket, or of the offset 32,768 back when that one is
   farther. A search reads links only from offsets up to 32,768 back, whose slots no
   later offset has taken, so the 16 bits place the link; a search writes its own
@@ -232,19 +232,30 @@ users, is [architecture](architecture.md). Measurements are recorded in
   symbols, as zlib's does, because zlib's inflate rejects an incomplete code other than
   a lone 1-bit one (task 001 step 3, 2026-10-12).
 - **Levels follow libdeflate's.** 0 stores; the default is 6, as zlib's and
-  libdeflate's. Level 1 is libdeflate's `ht_matchfinder`: 2^14 buckets of the 2
-  latest offsets, in the first half of the hash table, both tried unless the newer
-  gives 32 bytes, and the longer match taken greedily, with no chains. Against one probe a
-  position it made level 1's output 0.1 to 20 percent smaller, to within 0.2 percent
-  of libdeflate's, and 11 to 28 percent slower on the Ryzen; the same code in
-  hand-fixed C ran within 2.4 percent of the old rate, or faster, on four files of
-  seven, so the loss is taken as codegen to fix (task 005, 2026-10-13). Level 1's
-  2^14 buckets, 128 KB, replace libdeflate's 2^15 so that two encoders on a core's SMT
-  threads keep their tables in a 512 KB L2, as on HttpArena's Zen 2 host, where a
-  4 to 8 KB body touches nearly every line of either. On an M1 Pro the JSON bodies came
-  out 0 to 4 bytes smaller at the same time, Silesia 0.3 to 0.7 percent larger, and
-  `x-ray` 20 percent faster; the gain on Zen 2 is estimated, not measured
-  ([results](results-history.md#task-005-level-1-for-servers-on-an-m1-pro), 2026-12-11).
+  libdeflate's, but for levels 1 and 2, which are tuned for small responses.
+  Level 1 is zlib's level 2, also valk's: greedy along the hash chains at depth 8 and
+  nice length 16, hashing inside matches of up to 5 bytes only (zlib's
+  `max_insert_length`), in `shim/deflate.c`'s `gc_match_greedy`. It replaces
+  libdeflate's `ht_matchfinder`, 2^14 buckets of the 2 latest offsets with no chains,
+  which level 1 had been since task 005 (2026-10-13). On the 4 to 8 KB JSON bodies it
+  gives 1,018, 1,424, and 1,693 bytes against 1,004, 1,420, and 1,700, in 10 to 17
+  percent less time on an M1 Pro with GCC and clang, and the 100-byte body 1 to 3
+  percent more: the score proxy (1 ÷ µs a call) × (1 ÷ (bytes + 160))² is 1.09 to
+  1.22 times the bucket matcher's.
+  With GCC 15.2 on a Ryzen 7 PRO 6850U (Zen 3+) under WSL2 it was 1.11 to 1.26, at
+  8.41 to 13.10 µs a call, faster than libdeflate's level 1 (9.66 to 14.75 µs, 1,012
+  to 1,708 bytes) at the same size; natively on Windows with `clang-cl`, two copies
+  on one core's SMT threads, 1.14 to 1.26. Its table and chains, 320 KB, no longer
+  let two encoders share a 512 KB L2 as the buckets' 128 KB did, a choice made for
+  HttpArena's Zen 2 host (2026-12-11), but two copies on SMT threads gained as much
+  as one. Level 2 stays smaller for little more time, the better choice with one
+  encoder a core. The trade-off is larger input: on Silesia level 1 runs 5 to 33
+  percent slower on nine files of twelve and 7 to 12 percent faster on `nci`,
+  `osdb`, and `xml`, with output from 5.3 percent smaller to 3.2 percent larger, 0.4
+  percent larger in total; input that repeats in long runs, which the deeper levels
+  find inside earlier matches, comes out 17 to 23 percent larger, and a run of one
+  byte 3.9 times
+  ([results](results-history.md#task-005-level-1-as-zlibs-level-2), 2026-12-11).
   Levels 3 to 9 search the hash chains with libdeflate's
   depth (the most candidates compared) and nice length (the length that ends a
   search). Levels 5 to 7 match lazily: after a match, a search one position on
@@ -266,16 +277,17 @@ users, is [architecture](architecture.md). Measurements are recorded in
   libdeflate's greedy level 2 (depth 6, nice 10), which it replaces. Elsewhere it
   trades: on Silesia, `dickens` and `x-ray` 5 to 6 percent slower, `xml`, `mozilla`,
   and `samba` 10 to 24 percent faster, with output from 2.2 percent smaller to 2.8
-  percent larger; input that repeats in long runs, which the other levels find
-  inside earlier matches, comes out up to 17 percent larger than level 1's
+  percent larger; input that repeats in long runs, which levels 3 to 9 find
+  inside earlier matches, comes out up to 17 percent larger than the bucket
+  matcher's at level 1
   ([results](results-history.md#task-005-level-2-for-servers), 2026-12-11).
 
   | Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
   |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-  | Search | 2-entry bucket | lazy | greedy | greedy | lazy | lazy | lazy | lazy2 | lazy2 |
-  | Maximum candidates | 2 | 4 | 12 | 16 | 16 | 35 | 100 | 300 | 600 |
-  | Nice length | 32 | 16 | 14 | 30 | 30 | 65 | 130 | 258 | 258 |
-  | Hashed inside matches up to | 258 | 6 | 258 | 258 | 258 | 258 | 258 | 258 | 258 |
+  | Search | greedy | lazy | greedy | greedy | lazy | lazy | lazy | lazy2 | lazy2 |
+  | Maximum candidates | 8 | 4 | 12 | 16 | 16 | 35 | 100 | 300 | 600 |
+  | Nice length | 16 | 16 | 14 | 30 | 30 | 65 | 130 | 258 | 258 |
+  | Hashed inside matches up to | 5 | 6 | 258 | 258 | 258 | 258 | 258 | 258 | 258 |
 - **A match found ahead is held across writes.** When a lazy level takes the match
   one or two positions on, it keeps it in the stream until that position is matched,
   which may be in the next write. With the lookahead, this keeps a stream's bytes

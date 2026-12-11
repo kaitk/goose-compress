@@ -1,7 +1,6 @@
-// The DEFLATE stream at levels 1 and up: LZ77 with 2-entry hash buckets at level
-// 1 and hash chains above it, and each block coded with a dynamic Huffman code
-// built from its symbols, with the fixed code (RFC 1951 §3.2.6), or stored,
-// whichever is shortest.
+// The DEFLATE stream at levels 1 and up: LZ77 along hash chains, and each block
+// coded with a dynamic Huffman code built from its symbols, with the fixed code
+// (RFC 1951 §3.2.6), or stored, whichever is shortest.
 namespace compress;
 
 import std;
@@ -33,8 +32,8 @@ let END_BLOCK = 256;
 // How each level from 3 matches, after libdeflate's levels: how many
 // candidates a search compares at most, the length that ends a search, and how
 // many positions after a match it looks for a better one (0 greedy, 1 lazy, 2
-// lazy2). Level 1 keeps no chains (match_fast), and level 2, tuned for small
-// bodies, is shim/deflate.c's gc_match_lazy (match_lazy).
+// lazy2). Levels 1 and 2, tuned for small bodies, are shim/deflate.c's
+// gc_match_greedy (match_greedy) and gc_match_lazy (match_lazy).
 let DEPTH = [0, 0, 0, 12, 16, 16, 35, 100, 300, 600];
 let NICE = [0, 0, 0, 14, 30, 30, 65, 130, MAX_MATCH, MAX_MATCH];
 let LAZY = [0, 0, 0, 0, 0, 1, 1, 1, 2, 2];
@@ -53,11 +52,11 @@ struct Lz {
     fill: i64,
     pos: i64,
     block_start: i64,
-    // Each hash bucket's latest stream offset, or at level 1 the 2 latest. An
-    // entry only suggests where a match may start: it may be stale, or from
-    // 2^32 bytes back, so every candidate is compared byte by byte.
+    // Each hash bucket's latest stream offset. An entry only suggests where a
+    // match may start: it may be stale, or from 2^32 bytes back, so every
+    // candidate is compared byte by byte.
     head: u32[HASH_SIZE],
-    // From level 2, the hash chains: for each stream offset modulo WSIZE, the
+    // The hash chains: for each stream offset modulo WSIZE, the
     // low 16 bits of the one before it in its bucket, or of the offset WSIZE
     // back for none in reach. A search reads links only from offsets up to
     // WSIZE back, whose slots no later offset has taken, so the link lies
@@ -160,7 +159,7 @@ fn lz_finish(z: Lz&, out: u8[>..]&) {
 fn lz_match(z: Lz&, out: u8[>..]&, flushing: bool) {
     let end = if flushing { z.fill } else { z.fill - LOOKAHEAD + 1 };
     if z.level == 1 {
-        match_fast(z, out, end);
+        match_greedy(z, out, end);
     } else if z.level == 2 {
         match_lazy(z, out, end);
     } else {
@@ -168,15 +167,15 @@ fn lz_match(z: Lz&, out: u8[>..]&, flushing: bool) {
     }
 }
 
-// Level 1, after libdeflate's `ht_matchfinder`: head's first 2^15 entries hold
-// 2^14 buckets of the 2 latest offsets, newest first. The newer candidate is extended whole; the
-// older is tried too unless that gave 32 bytes, and the longer match is taken.
-// The loop is shim/deflate.c's gc_match_fast, which returns here to end a
-// full block (docs/decisions.md, "Level 1's matcher and the symbol coder in C").
-fn match_fast(z: Lz&, out: u8[>..]&, end: i64) {
-    var f = Fast { fill: z.fill, end: end, pos: z.pos, nsym: z.nsym, extra: z.extra, base: z.base };
+// Level 1, in shim/deflate.c's gc_match_greedy: match_chains greedy at depth 8
+// and nice length 16, inserting the positions inside a match only for matches
+// of up to 5 bytes. It returns here to end a full block (docs/decisions.md,
+// "Level 1's matcher and the symbol coder in C").
+fn match_greedy(z: Lz&, out: u8[>..]&, end: i64) {
+    var f = Greedy { fill: z.fill, end: end, pos: z.pos, nsym: z.nsym, extra: z.extra,
+                     base: z.base };
     while f.pos < end {
-        match_fast_c(z.win, z.head, z.syms, z.lfreq, z.dfreq, f);
+        match_greedy_c(z.win, z.head, z.prev, z.syms, z.lfreq, z.dfreq, f);
         z.pos = f.pos;
         z.nsym = f.nsym;
         z.extra = f.extra;
@@ -188,12 +187,12 @@ fn match_fast(z: Lz&, out: u8[>..]&, end: i64) {
     }
 }
 
-// gc_match_fast's state: the window's fill, where to stop, the position, and
+// gc_match_greedy's state: the window's fill, where to stop, the position, and
 // the block's symbol count and extra bits, as in Lz.
-struct Fast { fill: i64, end: i64, pos: i64, nsym: i64, extra: i64, base: u32 }
+struct Greedy { fill: i64, end: i64, pos: i64, nsym: i64, extra: i64, base: u32 }
 
-extern fn match_fast_c(win: const u8[:], head: u32[:], syms: u32[:], lfreq: u32[:],
-                       dfreq: u32[:], f: Fast&) = "gc_match_fast";
+extern fn match_greedy_c(win: const u8[:], head: u32[:], prev: u16[:], syms: u32[:],
+                         lfreq: u32[:], dfreq: u32[:], f: Greedy&) = "gc_match_greedy";
 
 // Level 2, in shim/deflate.c's gc_match_lazy: match_chains lazy at depth 4 and
 // nice length 16, inserting the positions inside a match only for matches of
@@ -216,7 +215,7 @@ fn match_lazy(z: Lz&, out: u8[>..]&, end: i64) {
     z.ahead_dist = f.ahead_dist;
 }
 
-// gc_match_lazy's state: Fast's, and the match found ahead, as in Lz.
+// gc_match_lazy's state: Greedy's, and the match found ahead, as in Lz.
 struct Lazy { fill: i64, end: i64, pos: i64, nsym: i64, extra: i64, ahead_len: i64,
               ahead_dist: i64, base: u32 }
 

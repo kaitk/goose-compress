@@ -9,12 +9,10 @@
 2 matches, level 7: the same: ok
 2 matches, level 8: the same: ok
 2 matches, level 9: the same: ok
-3 matches, level 1: 28 bytes
-   4b 4c 4a 4e 49 4d 4b cf 30 04 31 22 22 a3 c2 8d
-   40 8c c0 a0 e0 10 63 10 03 24 05 00
-3 matches, level 2: 26 bytes
+3 matches, level 1: 26 bytes
    4b 4c 4a 4e 49 4d 4b cf 30 04 31 22 22 a3 c2 8d
    40 8c c0 a0 e0 10 63 98 14 00
+3 matches, level 2: the same: ok
 3 matches, level 3: the same: ok
 3 matches, level 4: the same: ok
 3 matches, level 5: the same: ok

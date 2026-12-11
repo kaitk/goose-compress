@@ -1546,6 +1546,63 @@ against 125.1 and 89.4 against 75.2, `mozilla` 161.3 against 152.3 and 167.7 aga
 148.9, `samba` 260.6 against 252.9 and 222.0 against 207.8. Kept. GCC's early-exit
 vectorizing applies on x86 with AVX2 too, but no x86 build was checked or measured.
 
+### Task 005: level 1 as zlib's level 2
+
+2026-12-11, branch `compress-speed`: level 1 greedy along the hash chains at depth 8
+and nice length 16, hashing inside matches of up to 5 bytes, as zlib's level 2
+(`gc_match_greedy`, prototyped on branch `exp-matchers`), against the 2-entry bucket
+matcher at `904acb3`. Goose `v2026.6`, macOS 27.2.1, the wrappers above. The bodies
+ran by a script of `bench/compare.sh`'s shape that times builds whose output differs
+(branch `zen-test`'s `bench/variants.sh`): `bench/json.goose`, 41 batches of 500 calls,
+5 alternating rounds, the best round's median in µs a call, with level 2 for
+reference. Proxy is (1 ÷ µs) × (1 ÷ (bytes + 160))², against the old level 1. GCC at
+a load of 10.3 to 11.0, clang at 9.3 to 10.4:
+
+| Body | Build | Bytes | GCC µs | GCC proxy | clang µs | clang proxy |
+|---|---|---:|---:|---:|---:|---:|
+| `small100` | level 1 at `904acb3` | 108 | 1.69 | 1 | 1.53 | 1 |
+| `small100` | level 1 greedy | 108 | 1.71 | 0.988 | 1.57 | 0.971 |
+| `small100` | level 2 | 108 | 1.76 | 0.965 | 1.61 | 0.949 |
+| `json25` | level 1 at `904acb3` | 1,004 | 8.57 | 1 | 8.22 | 1 |
+| `json25` | level 1 greedy | 1,018 | 7.65 | 1.094 | 7.37 | 1.089 |
+| `json25` | level 2 | 966 | 7.94 | 1.154 | 7.46 | 1.178 |
+| `json40` | level 1 at `904acb3` | 1,420 | 12.05 | 1 | 11.67 | 1 |
+| `json40` | level 1 greedy | 1,424 | 10.13 | 1.183 | 9.89 | 1.175 |
+| `json40` | level 2 | 1,326 | 10.45 | 1.304 | 9.98 | 1.323 |
+| `json50` | level 1 at `904acb3` | 1,700 | 14.44 | 1 | 14.04 | 1 |
+| `json50` | level 1 greedy | 1,693 | 11.97 | 1.216 | 11.65 | 1.215 |
+| `json50` | level 2 | 1,574 | 12.26 | 1.355 | 11.72 | 1.378 |
+
+The greedy matcher takes 10 to 17 percent off the 4 to 8 KB bodies with either
+compiler at the same size, and costs the 100-byte body 1 to 3 percent. On this
+machine, with one copy, level 2 comes within 1 to 4 percent of its time and is the
+best of the three.
+
+Silesia at level 1 by GCC, `bench/bench.goose` built against each, 3 alternating
+rounds of 5 runs, the best round's median in MB/s, load 7.4 to 9.7:
+
+| File | Bytes at `904acb3` | Bytes, greedy | Change | MB/s at `904acb3` | MB/s, greedy | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| `dickens` | 4,247,980 | 4,212,747 | −0.8% | 170.3 | 113.5 | −33.4% |
+| `mozilla` | 20,219,246 | 20,345,333 | +0.6% | 184.3 | 175.6 | −4.7% |
+| `mr` | 3,751,556 | 3,739,512 | −0.3% | 227.8 | 175.0 | −23.2% |
+| `nci` | 3,850,725 | 3,973,644 | +3.2% | 468.3 | 517.3 | +10.5% |
+| `ooffice` | 3,286,622 | 3,284,335 | −0.1% | 135.7 | 111.1 | −18.1% |
+| `osdb` | 3,913,556 | 3,892,506 | −0.5% | 201.6 | 225.3 | +11.8% |
+| `reymont` | 2,207,619 | 2,206,285 | −0.1% | 208.8 | 156.4 | −25.1% |
+| `samba` | 5,883,985 | 6,018,555 | +2.3% | 253.2 | 233.7 | −7.7% |
+| `sao` | 5,572,550 | 5,521,159 | −0.9% | 123.6 | 98.8 | −20.1% |
+| `webster` | 13,643,890 | 13,795,532 | +1.1% | 191.6 | 149.8 | −21.8% |
+| `x-ray` | 6,351,767 | 6,286,632 | −1.0% | 123.5 | 100.1 | −18.9% |
+| `xml` | 891,110 | 843,687 | −5.3% | 344.5 | 367.2 | +6.6% |
+| Total | 73,820,606 | 74,119,927 | +0.4% | | | |
+
+In `scripts/roundtrip.py`'s inputs that repeat in long runs, raw DEFLATE one-shot,
+level 1 now gives level 2's sizes: a run of 300,000 `a`s 0.00460 of its input against
+0.00119, a 1,000-byte block repeated 0.01085 against 0.00880, and copies within 40 KB
+0.4218 against 0.3601. Level 1 takes level 2's limits for those three. Kept
+([decisions](decisions.md#settled)).
+
 ## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,

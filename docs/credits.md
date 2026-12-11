@@ -23,6 +23,8 @@ zlib and its RFCs (1950, 1951, and 1952). Also from zlib:
 - The way it limits code lengths to 15 bits and gives a code at least two symbols.
 - The zlib header's `FLEVEL` and gzip's `XFL` for each level.
 - The flush, as `Z_SYNC_FLUSH`.
+- Level 1's search: its level 2, greedy (`deflate_fast`) at chain depth 8 and nice
+  length 16, hashing inside matches of up to 5 bytes (`max_insert_length`).
 
 ## Huffman code lengths
 
@@ -35,10 +37,8 @@ The optimal code lengths come from Moffat and Katajainen's in-place algorithm
   (`hc_matchfinder`). A candidate's 4 hashed bytes, and once a match is found the 4
   bytes ending at the best length, are compared before it's extended. The search is
   inlined at each call, as its `forceinline` does.
-- Level 1's 2-entry hash buckets, both tried unless the newer gives 32 bytes
-  (`ht_matchfinder`).
 - Lazy and lazy2 matching, with its measure of a better match.
-- Each level's search depth, nice length, and lazy mode.
+- From level 3, each level's search depth, nice length, and lazy mode.
 - Loading the next position's hash bucket early, as its prefetch does, and carrying
   that position's hash to the next search, as its `next_hashes` do.
 - Coding a block's symbols with 8-byte stores.

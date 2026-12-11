@@ -12,6 +12,6 @@ the same block, not final: ok
 ending in: 4 bytes
    00 00 ff ff
 then a block matching across the flush: 37 bytes
-   25 cc b1 0d 00 20 00 84 c0 59 3f 14 2c c0 fe 31
-   6a cf b1 8d cd ed 11 dc af 75 b6 de a4 00 21 14
-   e3 ca d4 ac 0e
+   25 8c b9 0d 00 20 00 84 66 bd 50 b0 00 fb c7 a8
+   35 cf 36 36 b7 06 97 7f 5b 67 eb 4d 0a 10 42 31
+   6e 99 9a d5 01
