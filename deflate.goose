@@ -87,6 +87,9 @@ struct Lz {
     lit: Huff,
     dist: Huff,
     hd: Header,
+    // put_syms's buffer, kept here because a local's literal zeroes it at each
+    // block.
+    stage: u8[STAGE + 8],
     win: u8[WIN_SIZE],
 }
 
@@ -524,12 +527,11 @@ fn code_bits(freq: const u32[:], h: Huff&) -> i64 {
 // out as it fills, since shrinking out would bar callers from holding slices
 // of it.
 fn put_syms(z: Lz&, out: u8[>..]&, syms: const u32[:], lit: Huff&, dist: Huff&) {
-    var buf: u8[STAGE + 8] = [0; STAGE + 8];
     var w = BitState { bits: z.bits, nbits: z.nbits, next: 0, out: 0 };
     var done = false;
     while !done {
-        done = put_syms_c(buf, syms, lit, dist, w);
-        out.append(buf[..w.out]);
+        done = put_syms_c(z.stage, syms, lit, dist, w);
+        out.append(z.stage[..w.out]);
     }
     z.bits = w.bits;
     z.nbits = w.nbits;

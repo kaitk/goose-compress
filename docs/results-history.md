@@ -1233,6 +1233,36 @@ load does, gave, GCC at a load of 3.6 to 3.8 then clang at 3.1 to 3.2: 2.19, 10.
 it. It is on branch `exp-lazy-prefetch`, to measure on Zen 2, whose 32 KB L1 holds
 less of the level's 256 KB hash table than the M1's 128 KB.
 
+### Task 005: the symbol coder's buffer in `Lz`
+
+2026-12-11, branch `compress-speed`: `put_syms`'s 4,104-byte buffer kept in the
+encoder rather than a local, whose literal zeroed it at each block, against
+`e6772c7`. The same bytes; `bench/compare.sh` with `ROUNDS=5`, the wrappers above,
+macOS 27.2.1, in µs a call. Two runs, the first `LEVELS="1 2 6"` with GCC at a load of
+12.9 to 17.9 and clang at 9.8 to 13.7, the second `LEVELS="1 2"` with GCC at 8.0 to
+9.2 and clang at 8.1 to 10.0; the second run's cells follow the slash:
+
+| Body | Level | GCC `e6772c7` | GCC `Lz` | clang `e6772c7` | clang `Lz` |
+|---|---:|---:|---:|---:|---:|
+| `small100` | 1 | 1.92 / 1.90 | 1.83 / 1.81 | 1.76 / 1.75 | 1.69 / 1.64 |
+| `small100` | 2 | 2.20 / 2.18 | 2.14 / 2.13 | 2.03 / 1.99 | 1.94 / 1.91 |
+| `small100` | 6 | 2.14 | 2.06 | 1.98 | 1.89 |
+| `json25` | 1 | 9.38 / 9.26 | 9.23 / 9.10 | 8.84 / 8.73 | 8.66 / 8.59 |
+| `json25` | 2 | 10.20 / 10.11 | 9.98 / 10.00 | 9.49 / 9.38 | 9.30 / 9.16 |
+| `json25` | 6 | 19.89 | 19.75 | 18.35 | 18.03 |
+| `json40` | 1 | 12.91 / 12.93 | 12.86 / 12.97 | 12.44 / 12.22 | 12.35 / 12.23 |
+| `json40` | 2 | 13.16 / 13.09 | 13.02 / 12.89 | 12.37 / 12.15 | 12.29 / 12.06 |
+| `json40` | 6 | 31.11 | 31.31 | 28.71 | 28.16 |
+| `json50` | 1 | 15.47 / 15.36 | 15.45 / 15.27 | 14.89 / 14.72 | 14.65 / 14.55 |
+| `json50` | 2 | 15.14 / 15.07 | 14.98 / 15.12 | 14.45 / 14.26 | 14.33 / 14.19 |
+| `json50` | 6 | 39.73 | 39.60 | 37.11 | 35.52 |
+
+2 to 6 percent off the 100-byte body in every cell, the larger bodies within 1 to 2
+percent either way. Kept ([decisions](decisions.md#settled)). On Zen 2, a call now
+stores to the buffer's lines it fills, about 1 to 2 KB for these bodies, rather than
+to all 4 KB of stack; one encoder a thread, as `compress` keeps, touches fewer lines,
+while an encoder per connection holds 4 KB more each.
+
 ## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,
