@@ -34,7 +34,9 @@ Workaround: ...
 
 ### The unsafe-fast build the spec names doesn't exist
 
-Found on `a6249a4`, task 005. Status: open; unchanged on `46356c2`
+Found on `a6249a4`, task 005. Status: open; unchanged on `052dc6f` (`v2026.6`,
+2026-12-11), whose `goose build` has `--no-bce` to keep every check and `--debug` to
+add some, and whose `GS_IDX` is behind no define
 
 Spec §9.3 says index checks "can be disabled wholesale in a designated unsafe-fast
 build", but `goose build` has no such mode: `GS_IDX` and the slice checks are in the
@@ -53,17 +55,19 @@ script removes the checks from a copy of the file, which that command compiles.
 
 ### A struct literal copies each nested fixed array whole
 
-Found on `5c83a5a`, task 001. Status: open; unchanged on `46356c2`. Recorded in
+Found on `5c83a5a`, task 001. Status: open; narrowed on `052dc6f` (`v2026.6`), and
+the example below runs 15 percent slower there (2026-12-11). Recorded in
 goose-http's findings ("A struct literal is built in whole temporaries and copied",
 found on `e7792d7`)
 
-A literal of a fixed-size struct is built through temporaries: each array field is
-zeroed in a temporary of its own and copied into a temporary of the struct holding
-it, which is copied into its parent's temporary, and so on to the variable. A struct
-of 196 KB nested one level deep is zeroed once and copied three times, with each
-element zeroed in a loop of its own in the C. Expected: the literal built in its
-destination, as §4.3 guarantees for values that aren't fixed-size, so `S { .. }`
-costs one `memset`. `default<S>()` and a limited array field (`u8[..65536]`) don't
+A literal of a fixed-size struct is built through temporaries. On `v2026.3`, each
+array field was zeroed in a temporary of its own and copied into a temporary of the
+struct holding it, which was copied into its parent's temporary, and so on to the
+variable: a struct of 196 KB nested one level deep was zeroed once and copied three
+times, with each element zeroed in a loop of its own in the C. On `v2026.6`, a nested
+struct is zeroed whole in one temporary and copied once into the variable. Expected:
+the literal built in its destination, as §4.3 guarantees for values that aren't
+fixed-size, so `S { .. }` costs one `memset`. `default<S>()` and a limited array field (`u8[..65536]`) don't
 help: `default<S>()` adds a copy, and the limited array is still copied whole.
 
     import std;
@@ -100,6 +104,24 @@ On an M1 Pro this takes 1.2 s, 12 µs a `make`; with `win: u8[..65536]` and a `p
 the Windows C runtime's `memcpy` is slow on Zen 3 when source and destination sit at
 nearly the same offset within a 4 KB page, as these temporaries do (task 003).
 
+On `v2026.6`, the example is slower than on `v2026.3` on an M1 Pro, though it moves
+fewer bytes: 1.40 to 1.41 s against 1.21 to 1.22 s, in five interleaved runs of each
+`goose build` binary (Apple clang 21.0.0, load average 14 to 16, 2026-12-11). Apple
+clang compiles `v2026.3`'s C to four `bzero` calls (384 KB) and two `memcpy` calls
+(393 KB) a `make`; it folds each zeroed array's copy into a `bzero` of its
+destination. `v2026.6`'s C is a `memset` of the temporary and a `memcpy` from it,
+196 KB each, and clang can't fold that copy. The time is in reading the buffer just
+written: in C on the same machine, 100,000 rounds of
+
+    memset(tmp, 0, 0x30008);
+    memcpy(dst + 8, tmp, 0x30008);
+
+take 13.7 to 14.6 µs a round, against 1.8 µs for the `memset` alone, 3.2 µs for the
+`memcpy` alone, and 10.7 to 11.1 µs for `v2026.3`'s six calls. A `memset` into the
+destination itself, the expected code, takes 1.8 µs. Neither alignment (offsets 0, 8,
+and 0x80 in either buffer) nor the fill value changes this: filling with 1 makes it
+slower, 22 µs. The package isn't affected, since `reset` zeroes an encoder in place.
+
 Building a `compress::Encoder`, 460,406 bytes, takes about 145 µs on that Ryzen, against
 7.3 µs for `compress` of 100 bytes with an encoder reset in place (README). So the API
 asks callers to keep encoders in slots and reset them, rather than build one a stream.
@@ -112,7 +134,8 @@ fields in place (task 003). `compress` does so with an encoder it keeps.
 
 ### Goose has no carryless multiply
 
-Found on `5c83a5a`, task 001. Status: open; unchanged on `46356c2`
+Found on `5c83a5a`, task 001. Status: open; unchanged on `052dc6f` (`v2026.6`,
+2026-12-11), whose spec and stdlib have no carryless multiply
 
 CRC-32 runs at 2.7 to 2.9 GB/s on a Ryzen 7 5800X3D, slice-by-16 table lookups.
 libdeflate and zlib-ng fold the CRC with a carryless multiply (`PCLMULQDQ` on x86-64,
@@ -144,30 +167,18 @@ with the tables kept for other CPUs and `GOOSE_COMPRESS_PORTABLE=1`
 
 ### Bounds-check elimination misses an LZ matcher's facts
 
-Found on `8511ae3` (`v2026.3`), task 005. Status: open
+Found on `8511ae3` (`v2026.3`), task 005. Status: open; partly fixed on `052dc6f`
+(`v2026.6`, 2026-12-11)
 
 Level 1's loop compiles as a `checkfree fn` only once each fact the analysis needs is
-written as a test of its own, and those tests cost about what the checks did. Two of
-the gaps, as `goose check` reports them:
-
-- `p >= 0` doesn't survive the back edge of a loop that advances `p` by a step it
-  computes, though `p` starts at an asserted non-negative value and only grows.
-- A loop condition `n + 8 <= x.len` doesn't prove `x[n..n + 8]` in an inlined callee,
-  for a `var n` the loop advances. In level 1's loop, a guard `n < x.len - 7` did.
+written as a test of its own, and those tests cost about what the checks did. On
+`v2026.3`, `p >= 0` didn't survive the back edge of a loop that advances `p` by a step
+it computes; `v2026.6` keeps it, and that example passes `goose check`. The gap still
+open, as `goose check` reports it on `v2026.6`: a loop condition `n + 8 <= x.len`
+doesn't prove `x[n..n + 8]` in an inlined callee, for a `var n` the loop advances. In
+level 1's loop, a guard `n < x.len - 7` did.
 
 ```goose
-checkfree fn walk(w: const u8[:], start: i64, end: i64) -> i64 {
-    assert(start >= 0 && end <= w.len);
-    var p = start;
-    var s = 0;
-    while p < end {
-        let c = w[p];       // error: nothing shows p >= 0
-        s += c;
-        p += if c > 100 { 3 } else { 1 };
-    }
-    return s;
-}
-
 checkfree inline fn load8(s: const u8[:], i: i64) -> u64 {
     let c = s[i..i + 8];    // error: nothing shows the upper bound <= s.len
     return c[0] | (c[7] as u64) << 56;
@@ -186,12 +197,13 @@ checkfree fn scan(x: const u8[:], from: i64) -> u64 {
 ```
 
 The rest of the loop needed its candidate tests split into ranges the analysis takes:
-four compares where the C has one unsigned compare. What it costs here: the `checkfree` loop ran 270,050 instructions a call on `json40`
+four compares where the C has one unsigned compare. What it cost on `v2026.3`, not
+measured since: the `checkfree` loop ran 270,050 instructions a call on `json40`
 against the C shim's 234,627, and 15.35 µs against 14.04 (gcc 15.2
 `-O3 -march=native`, a Ryzen 7 5800X3D under WSL2, `bench/json` with 41 batches of
 500 calls, best of 3 rounds). The same Goose with every check stripped from its C ran
-as fast as the shim. Expected: the analysis keeps a loop variable's bounds across its
-back edge, or `checkfree` code can state a loop invariant once.
+as fast as the shim. Expected: the analysis carries a loop condition into an inlined
+callee's slice bounds, or `checkfree` code can state a loop invariant once.
 
 Workaround: level 1's loop is C, `shim/deflate.c`
 ([decisions](decisions.md), 2026-10-23).
