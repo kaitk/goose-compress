@@ -154,8 +154,8 @@ fn lz_match(z: Lz&, out: u8[>..]&, flushing: bool) {
     }
 }
 
-// Level 1, after libdeflate's `ht_matchfinder`: head holds 2^15 buckets of the
-// 2 latest offsets, newest first. The newer candidate is extended whole; the
+// Level 1, after libdeflate's `ht_matchfinder`: head's first 2^15 entries hold
+// 2^14 buckets of the 2 latest offsets, newest first. The newer candidate is extended whole; the
 // older is tried too unless that gave 32 bytes, and the longer match is taken.
 // The loop is shim/deflate.c's gc_match_fast, which returns here to end a
 // full block (docs/decisions.md, "Level 1's matcher and the symbol coder in C").

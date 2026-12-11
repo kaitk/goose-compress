@@ -111,7 +111,8 @@ users, is [architecture](architecture.md). Measurements are recorded in
 - **A stream holds 460,406 bytes**, whatever its level: a window of 65,800 bytes, a
   hash table of 262,144, hash chains of 65,536, a block of symbols of 65,536, and
   the block's symbol counts, 1,264, plus scalar state.
-  Level 0 keeps its pending input in the window, and level 1 leaves the chains unused.
+  Level 0 keeps its pending input in the window, and level 1 leaves the chains and
+  the hash table's second half unused.
   zlib's defaults take 256 KB and a few more, by its own formula. The chains added 65,566 bytes to step 2's
   262,484 (task 001 step 4, 2026-10-12), the larger hash table 131,072 more, and
   counting symbols as they're added 1,272 more, and carrying the next position's
@@ -196,13 +197,20 @@ users, is [architecture](architecture.md). Measurements are recorded in
   symbols, as zlib's does, because zlib's inflate rejects an incomplete code other than
   a lone 1-bit one (task 001 step 3, 2026-10-12).
 - **Levels follow libdeflate's.** 0 stores; the default is 6, as zlib's and
-  libdeflate's. Level 1 is libdeflate's `ht_matchfinder`: 2^15 buckets of the 2
-  latest offsets, in the 2^16-entry hash table, both tried unless the newer gives 32
-  bytes, and the longer match taken greedily, with no chains. Against one probe a
+  libdeflate's. Level 1 is libdeflate's `ht_matchfinder`: 2^14 buckets of the 2
+  latest offsets, in the first half of the hash table, both tried unless the newer
+  gives 32 bytes, and the longer match taken greedily, with no chains. Against one probe a
   position it made level 1's output 0.1 to 20 percent smaller, to within 0.2 percent
   of libdeflate's, and 11 to 28 percent slower on the Ryzen; the same code in
   hand-fixed C ran within 2.4 percent of the old rate, or faster, on four files of
-  seven, so the loss is taken as codegen to fix (task 005, 2026-10-13). Levels 2 to 9 search the hash chains with libdeflate's
+  seven, so the loss is taken as codegen to fix (task 005, 2026-10-13). Level 1's
+  2^14 buckets, 128 KB, replace libdeflate's 2^15 so that two encoders on a core's SMT
+  threads keep their tables in a 512 KB L2, as on HttpArena's Zen 2 host, where a
+  4 to 8 KB body touches nearly every line of either. On an M1 Pro the JSON bodies came
+  out 0 to 4 bytes smaller at the same time, Silesia 0.3 to 0.7 percent larger, and
+  `x-ray` 20 percent faster; the gain on Zen 2 is estimated, not measured
+  ([results](results-history.md#task-005-level-1-for-servers-on-an-m1-pro), 2026-12-11).
+  Levels 2 to 9 search the hash chains with libdeflate's
   depth (the most candidates compared) and nice length (the length that ends a
   search). Levels 5 to 7 match lazily: after a match, a search one position on
   (at half the depth) may find a better one, and the encoder emits a literal and

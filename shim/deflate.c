@@ -32,7 +32,7 @@ typedef uint32_t gc_u32 __attribute__((aligned(1)));
 #define MIN_MATCH 3
 #define SYM_MAX 16384
 #define FAST_NICE 32
-#define HASH_BITS 16
+#define FAST_BITS 14
 #define HUFF_MAX 288
 #define END_BLOCK 256
 #define STAGE 4096
@@ -63,7 +63,9 @@ static inline uint64_t load64(const uint8_t *p) {
     return v;
 }
 
-static inline int64_t bucket(uint32_t v) { return (int64_t)((v * 0x9E3779B1u) >> (32 - HASH_BITS + 1)) * 2; }
+/* Level 1's 2^FAST_BITS buckets, the first 2^(FAST_BITS + 1) entries of the
+   table, so two encoders on one core's SMT threads keep theirs in its L2. */
+static inline int64_t bucket(uint32_t v) { return (int64_t)((v * 0x9E3779B1u) >> (32 - FAST_BITS)) * 2; }
 
 /* deflate.goose's match_len: the bytes a and b have in common, up to most. */
 static inline int64_t match_len(const uint8_t *a, const uint8_t *b, int64_t most) {

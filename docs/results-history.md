@@ -970,6 +970,135 @@ level 1 the bodies take 8 to 10 percent less time; `dickens`, where matching
 dominates, gains 3 percent. The 100-byte body folds one 64-byte block and is
 unchanged.
 
+### Task 005: level 1 for servers, on an M1 Pro
+
+2026-12-11, branch `compress-speed` from `bc100b3`, Goose `v2026.6`, macOS 27.2.1, for
+HttpArena's json-comp profile: `GET /json/{25,40,50}`, the bodies in `bench/json/`,
+gzipped per request. Its score is requests a second times (smallest bytes a response
+÷ own bytes a response)², where a response's bytes include about 160 bytes of headers.
+GCC 16.2.0 (Homebrew) and Apple clang 21.0.0, each through a wrapper that adds
+`-O3 -mcpu=native` after Goose's flags, as `CC`; the cells are `bench/json.goose`'s
+41 batches of 500 calls, the best round's median, in µs a call. Builds whose output
+differs ran in alternating rounds by a script of the same shape as `bench/compare.sh`;
+the others by `bench/compare.sh`. Other agents' work kept the 1-minute load average
+between 4.2 and 10.4, given with each table.
+
+The score proxy for a change is (1 ÷ time a response) × (1 ÷ (bytes a body + 160))²,
+the time a response taken as 68 µs of CPU, from Plod's 937K requests a second on
+HttpArena's 64 hardware threads, plus the change in time a call, averaged over the
+three bodies.
+
+#### The level for servers
+
+mojo-http's level 2 and viltrum's encoder match lazily at chain depth 4, with a nice
+length of 16 or 32, a quarter of the depth for the lazy search past 8 bytes, and the
+positions inside a match hashed only for matches up to 6 bytes or 4. The prototypes
+here are `match_chains` with those parameters as level 2 (branches `exp-lazy-mojo`,
+`exp-lazy-vil`, `exp-sweep`): its lazy search is at half the depth, with libdeflate's
+measure of better. `d4n16i6` is depth 4, nice 16, and inserts up to 6; `all` hashes
+every position. GCC, load 5.3 to 10.4:
+
+| Setting | `json25` | `json40` | `json50` | Mean bytes | Mean µs | Proxy |
+|---|---:|---:|---:|---:|---:|---:|
+| Level 1 | 9.62 µs, 1,008 B | 13.22, 1,420 | 15.71, 1,703 | 1,377.0 | 12.85 | 1 |
+| Level 2 as it is | 14.07, 1,001 | 20.68, 1,406 | 24.92, 1,689 | 1,365.3 | 19.89 | 0.920 |
+| `d2n16i6` | 11.21, 978 | 15.03, 1,349 | 17.73, 1,603 | 1,310.0 | 14.66 | 1.065 |
+| `d4n16i6` (mojo-http) | 11.52, 966 | 15.38, 1,326 | 18.33, 1,574 | 1,288.7 | 15.08 | 1.090 |
+| `d4n32i4` (viltrum) | 11.93, 964 | 15.91, 1,320 | 19.02, 1,562 | 1,282.0 | 15.62 | |
+| `d8n32i8` | 12.61, 958 | 17.12, 1,307 | 20.28, 1,538 | 1,267.7 | 16.67 | 1.097 |
+| `d4n16all` | 15.33, 962 | 22.35, 1,315 | 27.28, 1,553 | 1,276.7 | 21.65 | 1.013 |
+| Level 6 | 20.35, 938 | 31.48, 1,273 | 39.50, 1,483 | 1,231.3 | 30.44 | 0.970 |
+
+The viltrum row ran in an earlier round, at a load of 6.5 to 7.2, against level 1 at
+9.64, 13.34, and 15.76. With clang, load 4.4 to 7.2: level 1 9.09, 12.58, and 15.01;
+level 2 12.69, 17.99, and 22.00; `d4n16i6` 10.77, 14.35, and 17.06; `d8n32i8` 11.94,
+16.20, and 19.38; `d2n16i6` 10.46, 13.75, and 16.44.
+
+`d4n16i6` takes 2.2 µs more a call for 88 bytes less a response, which the squared
+bytes value at 12.6 percent: it breaks even at 8.5 µs more. Against 34 µs a response
+in place of 68, its proxy is 1.056, and against 136, 1.108. If gzip is 45 percent of
+a response's CPU, as Plod's profile on the Ryzen showed, and the setting costs it the
+same 17 percent on any CPU, the proxy is 1.044. `d8n32i8` wins by as much at 68 µs
+but by less with less time a response; hashing every position inside matches, and
+level 6, lose. On Silesia at level 2, `d4n16i6` against level 2 as it is, MB/s by GCC,
+best of 2 rounds of 3 runs, load 5.7 to 6.1: `dickens` 91.8 against 98.3 (1.6 percent
+more output), `x-ray` 81.0 against 85.7 (0.4 percent less), `xml` 287.9 against 233.9
+(2.2 percent less), `mozilla` 142.2 against 129.2 (0.7 percent more), and `samba`
+184.4 against 167.0 (2.8 percent more).
+
+#### libdeflate's sequence layout, not kept
+
+Branch `exp-sequences`: a block keeps its matches as libdeflate's sequences, each with
+the count of literals before it, and `gc_put_syms` codes the literals from the window,
+three between stores, with no literal-or-match branch per literal. The same bytes as
+`24ec184`, by `bench/compare.sh` in 5 rounds:
+
+| Body | Level | GCC `24ec184` | GCC branch | clang `24ec184` | clang branch |
+|---|---:|---:|---:|---:|---:|
+| `small100` | 1 | 2.26 | 2.47 | 2.07 | 2.03 |
+| `json25` | 1 | 9.51 | 9.88 | 9.09 | 8.91 |
+| `json40` | 1 | 13.04 | 13.45 | 12.51 | 12.37 |
+| `json50` | 1 | 15.70 | 16.39 | 14.90 | 14.92 |
+| `json40` | 6 | 30.68 | 30.66 | 27.72 | 27.63 |
+
+The load was 6.0 to 7.1 for GCC and 4.2 to 5.0 for clang. Level 1 on Silesia by GCC,
+2 rounds of 3 runs, load 5.4 to 5.5: `dickens` 171.0 MB/s against 172.5, `x-ray` 101.7
+against 103.3, `xml` 351.4 against 349.3; level 6 within 3 percent. With the literal
+loop forced inline, GCC again: 2.45, 9.82, 13.41, and 15.89 against 2.25, 9.44, 13.00,
+and 15.62. Servers build with GCC, where it costs level 1 2 to 4 percent, so it isn't
+kept.
+
+#### Level 1's table against the L2
+
+Level 1 used libdeflate's 2^15 buckets of 2 entries, 256 KB, of which a 4 to 8 KB body
+touches nearly every 64-byte line: two encoders on a Zen 2 core's SMT threads hold
+about 0.9 MB with their windows and symbols, against its 512 KB L2. Output, gzip
+level 1, in bytes (branches `exp-b14`, `exp-b13`, and copies with 2^12 buckets):
+
+| Buckets | `json25` | `json40` | `json50` | `dickens` | `mozilla` | `x-ray` | `xml` | `samba` | `nci` | `ooffice` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2^15 | 1,008 | 1,420 | 1,703 | 4,219,080 | 20,166,708 | 6,306,791 | 887,419 | 5,865,363 | 3,842,797 | 3,272,975 |
+| 2^14 | 1,004 | 1,420 | 1,700 | 4,247,980 | 20,219,246 | 6,351,767 | 891,110 | 5,883,985 | 3,850,725 | 3,286,622 |
+| 2^13 | 1,004 | 1,416 | 1,701 | 4,305,742 | 20,324,962 | 6,442,088 | 899,842 | 5,923,625 | 3,863,337 | 3,315,197 |
+| 2^12 | 1,011 | 1,422 | 1,714 | 4,404,648 | 20,544,195 | 6,554,341 | 914,713 | 6,012,904 | 3,898,272 | 3,363,391 |
+
+Time, 5 alternating rounds, GCC at a load of 5.7 to 6.3, then clang at 5.5 to 6.2:
+
+| Buckets | GCC `json25` | GCC `json40` | GCC `json50` | clang `json25` | clang `json40` | clang `json50` |
+|---|---:|---:|---:|---:|---:|---:|
+| 2^15 | 9.61 | 13.11 | 15.65 | 9.16 | 12.54 | 15.03 |
+| 2^14 | 9.45 | 13.17 | 15.57 | 9.09 | 12.56 | 14.94 |
+| 2^13 | 9.50 | 13.04 | 15.27 | 9.07 | 12.51 | 14.83 |
+
+Silesia at level 1 by GCC, 2^14 against 2^15, best of 3 rounds of 3 runs, load 5.6 to
+6.3: `dickens` 172.0 MB/s against 171.9, `mozilla` 183.8 against 182.2, `samba` 252.7
+against 252.5, `x-ray` 124.9 against 104.5, `xml` 349.8 against 357.4.
+
+The M1 Pro's 12 MB L2, shared by its performance cores, holds either table, and two
+processes at once there don't reproduce two SMT threads sharing one core's L2, so the
+gain on Zen 2 is estimated, not measured. 2^14 buckets are kept
+([decisions](decisions.md#settled)): the bodies come out the same or smaller at the
+same time here, the table is half the size, and Silesia's output grows 0.3 to 0.7
+percent.
+
+A table sized to `compress`'s input, as valk's and viltrum's are (branch `exp-sized`):
+2^10 to 2^14 buckets, the fewest whose two entries a bucket cover the input, so 2^12
+for `json25` and `json40` and 2^13 for `json50`, without clearing, since stale offsets
+are out of reach. It gave 1,011, 1,422, and 1,701 bytes, and against 2^14 buckets
+9.55 µs against 9.42, 13.15 against 13.22, and 16.01 against 15.57 with GCC (load 5.4
+to 5.9), and 8.99 against 9.14, 12.40 against 12.64, and 14.98 against 15.03 with
+clang (load 5.4 to 5.7). It holds 16 to 32 KB of table where 2^14 buckets hold 128 KB,
+but `compress` and a stream of the same input would no longer give the same bytes. It
+isn't kept: no gain is measurable here, and the bytes `compress` gives are a decision
+to make first.
+
+Matching in the caller's buffer, with no copy into the window, keeps the bytes of a
+body that fits in one window, but takes a second source of the block's bytes through
+the matcher, `end_block`, and the symbol coder. Its bound, from level 0 with GCC,
+which copies a body into the window, takes its CRC-32, and copies it out: 0.34, 0.48,
+and 0.62 µs for the three bodies (load 5.6), so the window copy is at most about 0.2
+µs, 1.5 percent of level 1's time. Not built.
+
 ## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,

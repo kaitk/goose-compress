@@ -13,7 +13,7 @@ fn main() {
         embed_file("../../bench/json/json40.json"),
         embed_file("../../bench/json/json50.json"),
     ];
-    let want = [[108, 108], [1008, 938], [1420, 1273], [1703, 1483]];
+    let want = [[108, 108], [1004, 938], [1420, 1273], [1700, 1483]];
     let levels = [1, 6];
     for i in names.len {
         for j in levels.len {
