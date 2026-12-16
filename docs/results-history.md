@@ -2787,3 +2787,101 @@ Desktop's VM), Plod `v0.5.4` with this release served 107,764 requests a second 
 1,477 bytes a response. Aegon's run earlier the same night served 118,747 and 112,832,
 at 21.9 and 23.2 µs, 1,465 bytes. Plod at `ef8b625`, on `v0.1.3`, served 105K and
 103K; single runs at one commit varied from 98K to 106K that night.
+
+### Level 1 lazy at depth 1
+
+2026-12-17, branch `fast-deflate`, against `2721776` (`v0.1.6`), for a server that
+gzips JSON responses at level 1. Goose `v2026.6`, gcc 15.2.0 with `-O3 -march=native`
+after Goose's flags through a wrapper passed as `CC`, kernel 6.18 under WSL2, each
+program pinned to CPU 6 with `taskset`. No other benchmark ran.
+
+A profile of `bench/json` on `json50` at `v0.1.6`'s level 1 (`perf record -e
+cpu-clock`): `gc_match_greedy` 55.9 percent, `gc_put_syms` 16.8, `end_block` 7.6, the
+Huffman sort 7.0, `lengths` 5.4, CRC-32 3.9. Two copies of `bench/json` on one core's
+SMT threads each ran within 2 percent of one copy's time, which suggests the matcher
+waits on loads and mispredicted branches rather than on its arithmetic.
+
+The matcher alone, `shim/deflate.c`'s loop in a C program with its parameters as
+macros, on `json50`, the best of 41 batches of 500 calls; bytes are estimated from
+the symbols' Huffman cost:
+
+| Matcher | µs | Bytes |
+|---|---:|---:|
+| `v0.1.6`: greedy, depth 8, nice 16, inside matches up to 5 | 7.03 | 1,697 |
+| greedy, depth 4, nice 32, none inside | 6.66 | 1,712 |
+| lazy, depth 4, nice 16, up to 6 (level 2) | 8.68 | 1,574 |
+| lazy, depth 3, nice 32, none inside | 7.34 | 1,585 |
+| lazy, depth 2, nice 32, none inside | 7.06 | 1,606 |
+| lazy, depth 2, nice 32, up to 3 | 7.02 | 1,606 |
+| lazy, depth 1, nice 32, none inside | 6.40 | 1,635 |
+| lazy, depth 1, nice 16, none inside | 6.15 | 1,627 |
+| lazy, depth 1, nice 32, none inside, 2^13 buckets | 6.32 | 1,636 |
+
+`bench/json`, 41 batches of 500 calls, 3 alternating rounds, the best round's median
+in µs a call; the depth 2 build also carried a counting sort of the frequencies, not
+kept (below):
+
+| Body | `v0.1.6` | Lazy, depth 1, nice 16 | Lazy, depth 2, nice 32 |
+|---|---:|---:|---:|
+| `small100` | 1.72 (108 B) | 1.73 (108 B) | 1.87 (108 B) |
+| `json25` | 8.46 (1,018 B) | 7.83 (993 B) | 8.25 (980 B) |
+| `json40` | 10.91 (1,424 B) | 10.23 (1,370 B) | 10.65 (1,347 B) |
+| `json50` | 13.04 (1,693 B) | 11.77 (1,628 B) | 12.49 (1,607 B) |
+
+Depth 1 takes 6 to 10 percent off the bodies with 2.5 to 3.8 percent fewer bytes: (1 ÷
+µs) × (1 ÷ (bytes + 160))² is 1.13 to 1.19 times `v0.1.6`'s. Two copies on CPUs 6 and
+7, 2 rounds, gave the same: `json50` 11.90 to 12.53 µs against 13.08 to 13.20. Level
+2 was unchanged within 1 percent, at 8.74, 11.54, and 13.41 µs.
+
+Silesia at level 1, `bench/bench.goose`, 2 alternating rounds of 3 runs, the best
+round's median:
+
+| File | Bytes at `v0.1.6` | Bytes, depth 1 | Change | MB/s at `v0.1.6` | MB/s, depth 1 | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| `dickens` | 4,212,747 | 4,458,681 | +5.8% | 128.4 | 182.5 | +42.1% |
+| `mozilla` | 20,345,333 | 20,639,483 | +1.4% | 185.8 | 231.3 | +24.5% |
+| `mr` | 3,739,512 | 3,914,301 | +4.7% | 180.0 | 237.6 | +32.0% |
+| `nci` | 3,973,644 | 4,155,075 | +4.6% | 556.5 | 616.8 | +10.8% |
+| `ooffice` | 3,284,335 | 3,358,570 | +2.3% | 120.3 | 162.0 | +34.7% |
+| `osdb` | 3,892,506 | 3,937,177 | +1.1% | 234.7 | 304.3 | +29.7% |
+| `reymont` | 2,206,285 | 2,372,856 | +7.5% | 169.7 | 230.7 | +35.9% |
+| `samba` | 6,018,555 | 6,183,706 | +2.7% | 250.4 | 301.1 | +20.2% |
+| `sao` | 5,521,159 | 5,633,008 | +2.0% | 101.1 | 139.5 | +38.0% |
+| `webster` | 13,795,532 | 14,583,265 | +5.7% | 164.5 | 217.3 | +32.1% |
+| `x-ray` | 6,286,632 | 6,386,289 | +1.6% | 101.8 | 121.1 | +19.0% |
+| `xml` | 843,687 | 939,624 | +11.4% | 387.9 | 467.6 | +20.5% |
+| Total | 74,119,927 | 76,562,035 | +3.3% | | | |
+
+Plod's HttpArena entry (Plod `v0.5.23`) with only goose-compress replaced, built with
+the same compiler and flags, on CPUs 8 to 15, the load on CPUs 0 to 7: wrk 4.1.0, 4
+threads, 512 connections, 8 s, `GET /json/50` with `Accept-Encoding: gzip`; and
+gcannon with json-comp's three requests (`/json/25?m=4`, `/json/40?m=8`,
+`/json/50?m=6`), 4 threads, 512 connections, 8 s. A fresh server each run, 6
+alternating runs each, in thousands of requests a second:
+
+| Load | `v0.1.6` | Depth 1 |
+|---|---|---|
+| `/json/50`, wrk | 216.4, 223.6, 227.5, 228.6, 229.8, 233.6 (median 228.0) | 209.2, 235.1, 235.5, 235.5, 237.3, 239.1 (median 235.5) |
+| json-comp, gcannon | 226.9, 236.6, 237.5, 238.6, 239.6, 244.2 (median 238.1) | 239.1, 239.2, 244.7, 245.3, 246.3, 248.9 (median 245.0) |
+
+The responses were 1,018, 1,424, and 1,693 bytes before and 993, 1,370, and 1,628
+after: 3 percent more requests a second, each 4 percent smaller. Kept.
+
+Of `scripts/roundtrip.py`'s inputs, level 1's output grew past two limits: `text` to
+24.65 percent of the input, against 24, and `repeats at 32767` to 27.78, against 27.
+Levels 1 and 2 now have 25.5 and 29. `test/deflate/far_matches.goose`'s 96 KB
+repeating at 32,768 went from 33,530 bytes to 35,310.
+
+Not kept:
+
+- The hash sized to a one-shot call's input, 2^10 to 2^16 buckets, with each stream's
+  offsets rounded up to a multiple of the window, so a short stream's buckets and
+  chain slots stay in cache: within 1 percent on the bodies, alone and on SMT
+  threads, and in the server 2 percent more requests a second on `/json/50` and
+  within the spread on json-comp, in 3 runs each. It would make `compress`'s bytes
+  differ from a stream's.
+- Length and distance symbols from tables, in place of the arithmetic: within 1
+  percent on the bodies, the same bytes.
+- A counting sort of the Huffman frequencies, two passes of 6 bits, in place of
+  `sort`, which took 7 percent of `json50`'s profile: the bodies within 1 percent, and
+  `small100` 3 to 5 percent slower.

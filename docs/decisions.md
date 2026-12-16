@@ -49,7 +49,7 @@ users, is [architecture](architecture.md). Measurements are recorded in
   ([results](results-history.md#crc-32-on-pmull)). The trade-off: a C compiler for one
   function (2026-10-23).
 - **Level 1's matcher and the symbol coder in C.** `shim/deflate.c`'s `gc_match_fast`
-  was level 1's loop, now `gc_match_greedy` (below), and `gc_put_syms` codes every level's dynamic and fixed blocks,
+  was level 1's loop, now `gc_match_lazy1` (below), and `gc_put_syms` codes every level's dynamic and fixed blocks,
   each the Goose code's algorithm step for step, so the output is the same byte for
   byte. Goose keeps the stream, where blocks end, and the Huffman codes. The shim is
   plain C, which runs on every CPU, so nothing falls back. With gcc 15.2
@@ -233,29 +233,29 @@ users, is [architecture](architecture.md). Measurements are recorded in
   a lone 1-bit one (task 001 step 3, 2026-10-12).
 - **Levels follow libdeflate's.** 0 stores; the default is 6, as zlib's and
   libdeflate's, but for levels 1 and 2, which are tuned for small responses.
-  Level 1 is zlib's level 2, also valk's: greedy along the hash chains at depth 8 and
-  nice length 16, hashing inside matches of up to 5 bytes only (zlib's
-  `max_insert_length`), in `shim/deflate.c`'s `gc_match_greedy`. It replaces
-  libdeflate's `ht_matchfinder`, 2^14 buckets of the 2 latest offsets with no chains,
-  which level 1 had been since task 005 (2026-10-13). On the 4 to 8 KB JSON bodies it
-  gives 1,018, 1,424, and 1,693 bytes against 1,004, 1,420, and 1,700, in 10 to 17
-  percent less time on an M1 Pro with GCC and clang, and the 100-byte body 1 to 3
-  percent more: the score proxy (1 ÷ µs a call) × (1 ÷ (bytes + 160))² is 1.09 to
-  1.22 times the bucket matcher's.
-  With GCC 15.2 on a Ryzen 7 PRO 6850U (Zen 3+) under WSL2 it was 1.11 to 1.26, at
-  8.41 to 13.10 µs a call, faster than libdeflate's level 1 (9.66 to 14.75 µs, 1,012
-  to 1,708 bytes) at the same size; natively on Windows with `clang-cl`, two copies
-  on one core's SMT threads, 1.14 to 1.26. Its table and chains, 320 KB, no longer
-  let two encoders share a 512 KB L2 as the buckets' 128 KB did, a choice made for
-  HttpArena's Zen 2 host (2026-12-11), but two copies on SMT threads gained as much
-  as one. Level 2 stays smaller for little more time, the better choice with one
-  encoder a core. The trade-off is larger input: on Silesia level 1 runs 5 to 33
-  percent slower on nine files of twelve and 7 to 12 percent faster on `nci`,
-  `osdb`, and `xml`, with output from 5.3 percent smaller to 3.2 percent larger, 0.4
-  percent larger in total; input that repeats in long runs, which the deeper levels
-  find inside earlier matches, comes out 17 to 23 percent larger, and a run of one
-  byte 3.9 times
-  ([results](results-history.md#task-005-level-1-as-zlibs-level-2), 2026-12-11).
+  Level 1 is lazy along the hash chains at depth 1 and nice length 16, hashing no
+  position inside a match, in `shim/deflate.c`'s `gc_match_lazy1`: it compares only
+  the newest candidate, at the position and one on. The matcher seems to wait on loads
+  and mispredicted branches rather than on arithmetic, as two copies on one core's SMT
+  threads each run within 2 percent of one copy's time: comparing fewer candidates
+  saves their loads, and the search one on finds more than they did. On the 4 to 8 KB
+  JSON bodies, with GCC 15.2 `-O3 -march=native` on a Ryzen 7 5800X3D under WSL2, it
+  gives 993, 1,370, and 1,628 bytes against 1,018, 1,424, and 1,693, 2.5 to 3.8
+  percent fewer, in 6 to 10 percent less time, and the 100-byte body the same. Lazy at
+  depth 2 and nice 32 gave 1 to 2 percent fewer bytes for 4 to 6 percent more time;
+  hashing inside short matches or a longer nice length changed little. In a Plod
+  server gzipping JSON at level 1, it served 3 percent more requests a second with
+  responses 4 percent smaller. Its table and chains, 320 KB, don't let two encoders
+  share a 512 KB L2, a choice made for HttpArena's Zen 2 host (2026-12-11). The
+  trade-off is larger input: on Silesia level 1 runs 11 to 42 percent faster, with
+  output from 1.1 to 11.4 percent larger, 3.3 percent in total, most on text whose
+  matches lie past the newest candidate (`xml`, `reymont`, `dickens`, `webster`)
+  ([results](results-history.md#level-1-lazy-at-depth-1), 2026-12-17). It replaces
+  zlib's level 2, greedy at depth 8 and nice 16, hashing inside matches of up to 5
+  bytes (zlib's `max_insert_length`)
+  ([results](results-history.md#task-005-level-1-as-zlibs-level-2), 2026-12-11),
+  which had replaced libdeflate's `ht_matchfinder`, 2^14 buckets of the 2 latest
+  offsets with no chains (task 005, 2026-10-13).
   Levels 3 to 9 search the hash chains with libdeflate's
   depth (the most candidates compared) and nice length (the length that ends a
   search). Levels 5 to 7 match lazily: after a match, a search one position on
@@ -273,8 +273,10 @@ users, is [architecture](architecture.md). Measurements are recorded in
   falls with the square of a response's bytes. It is mojo-http's level 2: lazy at
   depth 4 and nice length 16, hashing inside matches of up to 6 bytes only. On the 4 to
   8 KB JSON bodies it gives 4 to 7 percent fewer bytes than level 1 for about 2 µs
-  more a call on an M1 Pro, and is both smaller and 16 to 26 percent faster than
-  libdeflate's greedy level 2 (depth 6, nice 10), which it replaces. Elsewhere it
+  more a call on an M1 Pro, and 3 percent fewer than the lazy level 1 for 12 to 14
+  percent more time on a Ryzen 7 5800X3D (2026-12-17). It is both smaller and 16 to
+  26 percent faster than libdeflate's greedy level 2 (depth 6, nice 10), which it
+  replaces. Elsewhere it
   trades: on Silesia, `dickens` and `x-ray` 5 to 6 percent slower, `xml`, `mozilla`,
   and `samba` 10 to 24 percent faster, with output from 2.2 percent smaller to 2.8
   percent larger; input that repeats in long runs, which levels 3 to 9 find
@@ -284,10 +286,10 @@ users, is [architecture](architecture.md). Measurements are recorded in
 
   | Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
   |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-  | Search | greedy | lazy | greedy | greedy | lazy | lazy | lazy | lazy2 | lazy2 |
-  | Maximum candidates | 8 | 4 | 12 | 16 | 16 | 35 | 100 | 300 | 600 |
+  | Search | lazy | lazy | greedy | greedy | lazy | lazy | lazy | lazy2 | lazy2 |
+  | Maximum candidates | 1 | 4 | 12 | 16 | 16 | 35 | 100 | 300 | 600 |
   | Nice length | 16 | 16 | 14 | 30 | 30 | 65 | 130 | 258 | 258 |
-  | Hashed inside matches up to | 5 | 6 | 258 | 258 | 258 | 258 | 258 | 258 | 258 |
+  | Hashed inside matches up to | none | 6 | 258 | 258 | 258 | 258 | 258 | 258 | 258 |
 - **A match found ahead is held across writes.** When a lazy level takes the match
   one or two positions on, it keeps it in the stream until that position is matched,
   which may be in the next write. With the lookahead, this keeps a stream's bytes

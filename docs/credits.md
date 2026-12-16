@@ -23,8 +23,9 @@ zlib and its RFCs (1950, 1951, and 1952). Also from zlib:
 - The way it limits code lengths to 15 bits and gives a code at least two symbols.
 - The zlib header's `FLEVEL` and gzip's `XFL` for each level.
 - The flush, as `Z_SYNC_FLUSH`.
-- Level 1's search: its level 2, greedy (`deflate_fast`) at chain depth 8 and nice
-  length 16, hashing inside matches of up to 5 bytes (`max_insert_length`).
+- Hashing inside a match only up to a length (`max_insert_length`), as levels 1 and 2
+  do: level 1 hashes no position inside a match, level 2 those inside matches of up
+  to 6 bytes.
 
 ## Huffman code lengths
 

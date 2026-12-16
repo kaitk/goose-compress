@@ -52,13 +52,15 @@ same bytes as a stream that isn't flushed.
 The encoder follows libdeflate's design:
 
 - **Matching.** Level 0 stores. Levels 1 to 9 walk hash chains, comparing more
-  candidates the higher the level from 3; levels 2 and 5 to 9 match lazily, trying one
-  position on, and 8 and 9 two positions on, before they take a match. Levels 1 and 2
-  are tuned for small responses: shallow searches, greedy at level 1 and lazy at level
-  2, that skip hashing inside matches longer than 5 and 6 bytes. Level 2 gives fewer
-  bytes than level 1 at little more time. The default is 6. Level 1's
-  and level 2's loops are C, `shim/deflate.c`, which gives the same matches the Goose
-  did.
+  candidates the higher the level from 3; levels 1, 2, and 5 to 9 match lazily, trying
+  one position on, and 8 and 9 two positions on, before they take a match. Levels 1
+  and 2 are tuned for small responses: shallow searches, level 1 comparing one
+  candidate and hashing no position inside a match, and level 2 up to 4 candidates,
+  hashing inside matches of up to 6 bytes. Level 2 gives 3 percent fewer bytes than
+  level 1 for 12 to 14 percent more time. The default is 6. Level 1's
+  and level 2's loops are C, `shim/deflate.c`: the Goose `match_chains`'s steps, but
+  for the search one position on, at half the depth rounded up, so at level 1's
+  depth of 1 it still compares one candidate.
 - **The window** holds 32 KB of history and 32 KB of input, and slides when it fills.
   The hash table holds stream offsets rather than window positions, so a slide rewrites
   nothing, and every candidate is compared, so a stale entry costs a probe, never a

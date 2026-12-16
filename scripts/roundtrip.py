@@ -39,11 +39,13 @@ ZSTD_WINDOW = 1 << 17
 # DEFLATE and in zstd.
 STRONG_LEVEL = 6
 ZSTD_STRONG_LEVEL = 3
-# DEFLATE levels 1 and 2 hash no position inside a match longer than 5 and 6
-# bytes, so on input that repeats in long runs they miss matches the other
-# levels find: a match of 258 in a run of one byte reaches back 258, not 1.
+# DEFLATE level 1 hashes no position inside a match, and level 2 none inside
+# a match longer than 6 bytes, so on input that repeats in long runs they miss
+# matches the other levels find: a match of 258 in a run of one byte reaches
+# back 258, not 1. Level 1 compares one candidate, so text comes out larger too.
 # Their limits where they differ from inputs()'s.
-LEVEL1_2_LIMITS = {"a run of one byte": 0.0048, "a 1000-byte block, repeated": 0.0115,
+LEVEL1_2_LIMITS = {"text": 0.255, "a run of one byte": 0.0048,
+                   "a 1000-byte block, repeated": 0.0115, "repeats at 32767": 0.29,
                    "copies within 40 KB": 0.43}
 
 

@@ -3,11 +3,11 @@
    (docs/decisions.md, "Level 1's matcher and the symbol coder in C"). Each is
    deflate.goose's algorithm step for step, so the bytes are the same; what C
    saves is the checked arithmetic and bounds checks of every step, which
-   Goose keeps. gc_match_greedy and gc_match_lazy are deflate.goose's
-   match_chains, with its search and walk, at level 1's and level 2's
+   Goose keeps. gc_match_lazy1 and gc_match_lazy are deflate.goose's
+   match_chains, with its search and walk, lazy at level 1's and level 2's
    parameters.
 
-   gc_match_greedy and gc_match_lazy match win from st->pos to st->end and
+   gc_match_lazy1 and gc_match_lazy match win from st->pos to st->end and
    return when they get there or when the block holds SYM_MAX symbols, for
    Goose to end the block. gc_put_syms codes a block's symbols from st->next, and then its
    end, into buf, which holds at least STAGE + 8 bytes; it stops once STAGE
@@ -48,11 +48,12 @@ typedef uint16_t gc_u16 __attribute__((aligned(1)));
 #define MIN_MATCH 3
 #define SYM_MAX 16384
 #define HASH_BITS 16
-/* Level 1's and level 2's chain depth, nice length, and longest match whose
-   inside positions are inserted into the chains. */
-#define GREEDY_DEPTH 8
-#define GREEDY_NICE 16
-#define GREEDY_INSERT 5
+/* Level 1's and level 2's chain depth, which the search one position on
+   halves, rounding up, nice length, and longest match whose inside positions
+   are inserted into the chains. */
+#define LAZY1_DEPTH 1
+#define LAZY1_NICE 16
+#define LAZY1_INSERT 0
 #define LAZY_DEPTH 4
 #define LAZY_NICE 16
 #define LAZY_INSERT 6
@@ -66,13 +67,11 @@ typedef struct { gc_u32 *data; int64_t len; } gc_u32s;
 typedef struct { gc_u16 *data; int64_t len; } gc_u16s;
 typedef struct { const gc_u32 *data; int64_t len; } gc_const_u32s;
 typedef struct { uint8_t *data; int64_t len; } gc_out;
-/* deflate.goose's Greedy, Lazy, and BitState, and huffman.goose's Huff. */
-typedef struct { int64_t fill, end, pos, nsym, extra; uint32_t base; } gc_greedy;
+/* deflate.goose's Lazy and BitState, and huffman.goose's Huff. */
 typedef struct { int64_t fill, end, pos, nsym, extra, ahead_len, ahead_dist; uint32_t base; } gc_lazy;
 typedef struct { uint64_t bits; int64_t nbits, next, out; } gc_bits;
 typedef struct { uint8_t len[HUFF_MAX]; uint16_t code[HUFF_MAX]; } gc_huff;
 #pragma pack(pop)
-_Static_assert(sizeof(gc_greedy) == 44, "deflate.goose's Greedy, packed");
 _Static_assert(sizeof(gc_lazy) == 60, "deflate.goose's Lazy, packed");
 _Static_assert(sizeof(gc_huff) == 3 * HUFF_MAX, "huffman.goose's Huff, packed");
 _Static_assert(sizeof(gc_bits) == 32, "deflate.goose's BitState, packed");
@@ -185,53 +184,12 @@ done:
     return best;
 }
 
-/* deflate.goose's match_chains at level 1, greedy, and add_lit and
-   add_match. */
-void gc_match_greedy(gc_bytes win_s, gc_u32s head_s, gc_u16s prev_s, gc_u32s syms_s, gc_u32s lfreq_s,
-                     gc_u32s dfreq_s, gc_greedy *st) {
-    const uint8_t *win = win_s.data;
-    gc_u32 *head = head_s.data, *syms = syms_s.data, *lfreq = lfreq_s.data, *dfreq = dfreq_s.data;
-    gc_u16 *prev = prev_s.data;
-    const int64_t fill = st->fill, end = st->end;
-    const uint32_t base = st->base;
-    int64_t p = st->pos, nsym = st->nsym, extra = st->extra;
-    while (p < end) {
-        int64_t dist;
-        int64_t len = search(win, head, prev, fill, base, p, MIN_MATCH, GREEDY_DEPTH, GREEDY_NICE, &dist);
-        if (len < 4) {
-            uint8_t c = win[p++];
-            syms[nsym++] = c;
-            lfreq[c]++;
-        } else {
-            if (len <= GREEDY_INSERT) {
-                int64_t stop = p + len < fill - 3 ? p + len : fill - 3;
-                for (int64_t i = p + 1; i < stop; i++) {
-                    uint32_t here = base + (uint32_t)i;
-                    int64_t h = hash4(load32(win + i));
-                    link(prev, here, head[h]);
-                    head[h] = here;
-                }
-            }
-            uint32_t x = (uint32_t)(len - MIN_MATCH), lc, lbits, dc, dbits;
-            syms[nsym++] = (uint32_t)dist << 8 | x;
-            len_sym(x, &lc, &lbits);
-            dist_sym((uint32_t)dist - 1, &dc, &dbits);
-            lfreq[lc]++;
-            dfreq[dc]++;
-            extra += lbits + dbits;
-            p += len;
-        }
-        if (nsym == SYM_MAX) break;
-    }
-    st->pos = p;
-    st->nsym = nsym;
-    st->extra = extra;
-}
-
-/* deflate.goose's match_chains at level 2, lazy with a search one position
-   on at half the depth, and add_lit and add_match. */
-void gc_match_lazy(gc_bytes win_s, gc_u32s head_s, gc_u16s prev_s, gc_u32s syms_s, gc_u32s lfreq_s,
-                   gc_u32s dfreq_s, gc_lazy *st) {
+/* deflate.goose's match_chains, lazy with a search one position on at half
+   the depth, rounded up, and add_lit and add_match; inlined into each level's
+   matcher with its constants. */
+static gc_always_inline void match_lazy(gc_bytes win_s, gc_u32s head_s, gc_u16s prev_s, gc_u32s syms_s,
+                                        gc_u32s lfreq_s, gc_u32s dfreq_s, gc_lazy *st, int64_t depth,
+                                        int64_t nice, int64_t insert) {
     const uint8_t *win = win_s.data;
     gc_u32 *head = head_s.data, *syms = syms_s.data, *lfreq = lfreq_s.data, *dfreq = dfreq_s.data;
     gc_u16 *prev = prev_s.data;
@@ -242,11 +200,11 @@ void gc_match_lazy(gc_bytes win_s, gc_u32s head_s, gc_u16s prev_s, gc_u32s syms_
     while (p < end) {
         int64_t len = ahead_len, dist = ahead_dist;
         ahead_len = 0;
-        if (len == 0) len = search(win, head, prev, fill, base, p, MIN_MATCH, LAZY_DEPTH, LAZY_NICE, &dist);
+        if (len == 0) len = search(win, head, prev, fill, base, p, MIN_MATCH, depth, nice, &dist);
         int64_t done = 0;
-        if (len >= 4 && len < LAZY_NICE) {
+        if (len >= 4 && len < nice) {
             int64_t dist1;
-            int64_t len1 = search(win, head, prev, fill, base, p + 1, len, LAZY_DEPTH >> 1, LAZY_NICE, &dist1);
+            int64_t len1 = search(win, head, prev, fill, base, p + 1, len, (depth + 1) >> 1, nice, &dist1);
             done = 1;
             /* deflate.goose's better, threshold 2. */
             if (len1 >= len && 4 * (len1 - len) + gc_log2((uint32_t)dist) - gc_log2((uint32_t)dist1) > 2) {
@@ -260,7 +218,7 @@ void gc_match_lazy(gc_bytes win_s, gc_u32s head_s, gc_u16s prev_s, gc_u32s syms_
             syms[nsym++] = c;
             lfreq[c]++;
         } else {
-            if (len <= LAZY_INSERT) {
+            if (len <= insert) {
                 int64_t stop = p + len < fill - 3 ? p + len : fill - 3;
                 for (int64_t i = p + 1 + done; i < stop; i++) {
                     uint32_t here = base + (uint32_t)i;
@@ -285,6 +243,16 @@ void gc_match_lazy(gc_bytes win_s, gc_u32s head_s, gc_u16s prev_s, gc_u32s syms_
     st->extra = extra;
     st->ahead_len = ahead_len;
     st->ahead_dist = ahead_dist;
+}
+
+void gc_match_lazy1(gc_bytes win_s, gc_u32s head_s, gc_u16s prev_s, gc_u32s syms_s, gc_u32s lfreq_s,
+                    gc_u32s dfreq_s, gc_lazy *st) {
+    match_lazy(win_s, head_s, prev_s, syms_s, lfreq_s, dfreq_s, st, LAZY1_DEPTH, LAZY1_NICE, LAZY1_INSERT);
+}
+
+void gc_match_lazy(gc_bytes win_s, gc_u32s head_s, gc_u16s prev_s, gc_u32s syms_s, gc_u32s lfreq_s,
+                   gc_u32s dfreq_s, gc_lazy *st) {
+    match_lazy(win_s, head_s, prev_s, syms_s, lfreq_s, dfreq_s, st, LAZY_DEPTH, LAZY_NICE, LAZY_INSERT);
 }
 
 static inline void put_le64(uint8_t *b, uint64_t v) {

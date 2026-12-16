@@ -33,7 +33,7 @@ let END_BLOCK = 256;
 // candidates a search compares at most, the length that ends a search, and how
 // many positions after a match it looks for a better one (0 greedy, 1 lazy, 2
 // lazy2). Levels 1 and 2, tuned for small bodies, are shim/deflate.c's
-// gc_match_greedy (match_greedy) and gc_match_lazy (match_lazy).
+// gc_match_lazy1 and gc_match_lazy (match_lazy).
 let DEPTH = [0, 0, 0, 12, 16, 16, 35, 100, 300, 600];
 let NICE = [0, 0, 0, 14, 30, 30, 65, 130, MAX_MATCH, MAX_MATCH];
 let LAZY = [0, 0, 0, 0, 0, 1, 1, 1, 2, 2];
@@ -158,50 +158,28 @@ fn lz_finish(z: Lz&, out: u8[>..]&) {
 // its end at a flush.
 fn lz_match(z: Lz&, out: u8[>..]&, flushing: bool) {
     let end = if flushing { z.fill } else { z.fill - LOOKAHEAD + 1 };
-    if z.level == 1 {
-        match_greedy(z, out, end);
-    } else if z.level == 2 {
+    if z.level <= 2 {
         match_lazy(z, out, end);
     } else {
         match_chains(z, out, end);
     }
 }
 
-// Level 1, in shim/deflate.c's gc_match_greedy: match_chains greedy at depth 8
-// and nice length 16, inserting the positions inside a match only for matches
-// of up to 5 bytes. It returns here to end a full block (docs/decisions.md,
-// "Level 1's matcher and the symbol coder in C").
-fn match_greedy(z: Lz&, out: u8[>..]&, end: i64) {
-    var f = Greedy { fill: z.fill, end: end, pos: z.pos, nsym: z.nsym, extra: z.extra,
-                     base: z.base };
-    while f.pos < end {
-        match_greedy_c(z.win, z.head, z.prev, z.syms, z.lfreq, z.dfreq, f);
-        z.pos = f.pos;
-        z.nsym = f.nsym;
-        z.extra = f.extra;
-        if z.nsym == SYM_MAX {
-            end_block(z, out, false);
-            f.nsym = 0;
-            f.extra = 0;
-        }
-    }
-}
-
-// gc_match_greedy's state: the window's fill, where to stop, the position, and
-// the block's symbol count and extra bits, as in Lz.
-struct Greedy { fill: i64, end: i64, pos: i64, nsym: i64, extra: i64, base: u32 }
-
-extern fn match_greedy_c(win: const u8[:], head: u32[:], prev: u16[:], syms: u32[:],
-                         lfreq: u32[:], dfreq: u32[:], f: Greedy&) = "gc_match_greedy";
-
-// Level 2, in shim/deflate.c's gc_match_lazy: match_chains lazy at depth 4 and
-// nice length 16, inserting the positions inside a match only for matches of
-// up to 6 bytes. It returns here to end a full block.
+// Levels 1 and 2, in shim/deflate.c: match_chains lazy, at level 1
+// (gc_match_lazy1) at depth 1 and nice length 16, inserting no positions inside
+// a match, and at level 2 (gc_match_lazy) at depth 4 and nice length 16,
+// inserting the positions inside matches of up to 6 bytes. It returns here to
+// end a full block (docs/decisions.md, "Level 1's matcher and the symbol coder
+// in C").
 fn match_lazy(z: Lz&, out: u8[>..]&, end: i64) {
     var f = Lazy { fill: z.fill, end: end, pos: z.pos, nsym: z.nsym, extra: z.extra,
                    ahead_len: z.ahead_len, ahead_dist: z.ahead_dist, base: z.base };
     while f.pos < end {
-        match_lazy_c(z.win, z.head, z.prev, z.syms, z.lfreq, z.dfreq, f);
+        if z.level == 1 {
+            match_lazy1_c(z.win, z.head, z.prev, z.syms, z.lfreq, z.dfreq, f);
+        } else {
+            match_lazy_c(z.win, z.head, z.prev, z.syms, z.lfreq, z.dfreq, f);
+        }
         z.pos = f.pos;
         z.nsym = f.nsym;
         z.extra = f.extra;
@@ -215,9 +193,13 @@ fn match_lazy(z: Lz&, out: u8[>..]&, end: i64) {
     z.ahead_dist = f.ahead_dist;
 }
 
-// gc_match_lazy's state: Greedy's, and the match found ahead, as in Lz.
+// The C matchers' state: the window's fill, where to stop, the position, the
+// block's symbol count and extra bits, and the match found ahead, as in Lz.
 struct Lazy { fill: i64, end: i64, pos: i64, nsym: i64, extra: i64, ahead_len: i64,
               ahead_dist: i64, base: u32 }
+
+extern fn match_lazy1_c(win: const u8[:], head: u32[:], prev: u16[:], syms: u32[:],
+                        lfreq: u32[:], dfreq: u32[:], f: Lazy&) = "gc_match_lazy1";
 
 extern fn match_lazy_c(win: const u8[:], head: u32[:], prev: u16[:], syms: u32[:],
                        lfreq: u32[:], dfreq: u32[:], f: Lazy&) = "gc_match_lazy";
