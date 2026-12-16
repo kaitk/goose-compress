@@ -3,6 +3,29 @@
 What each tag adds. Earlier tags are described by their commits and
 [results history](docs/results-history.md).
 
+## v0.1.7 (2026-12-17)
+
+Level 1, the level HTTP servers use for responses, is faster and smaller on small JSON
+bodies. On a Ryzen 7 5800X3D under WSL2 (kernel 6.18), GCC 15.2 at `-O3
+-march=native`, against v0.1.6, in µs a call on the bodies in `bench/json/`:
+
+| Level | `json25` | `json40` | `json50` |
+|---|---:|---:|---:|
+| 1, µs | 8.46 → 7.83 | 10.91 → 10.23 | 13.04 → 11.77 |
+| 1, bytes | 1,018 → 993 | 1,424 → 1,370 | 1,693 → 1,628 |
+
+([results](docs/results-history.md#level-1-lazy-at-depth-1))
+
+- Level 1 is lazy at depth 1 and nice length 16, and hashes no position inside a match,
+  where it was greedy along the chains at depth 8. It compares only the newest
+  candidate, at a position and the one after it. On Silesia it runs 11 to 42 percent
+  faster on every file, with 3.3 percent more output in total (`xml` 11.4 percent).
+- Level 1's and level 2's matchers are one C loop in `shim/deflate.c`, specialized
+  for each.
+
+Levels 0 and 2 to 9, and zstd, give v0.1.6's output byte for byte. The API is
+v0.1.6's.
+
 ## v0.1.6 (2026-12-11)
 
 Faster DEFLATE for small HTTP responses, such as 4 to 8 KB JSON bodies. On an M1 Pro
