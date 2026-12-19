@@ -104,6 +104,9 @@ table with the reason, and return to a release once one includes the fix.
 
 ## Test
 
+`scripts/test.sh` first runs `goose format --check`, which lists the files not in the
+standard layout; `goose format .` rewrites them.
+
 `scripts/test.sh` runs everything, and stops at the first step that fails:
 
 1. `goose check` of each root file under `test/` and `bench/`.

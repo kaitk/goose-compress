@@ -23,6 +23,9 @@ step() {
     echo "== $*"
 }
 
+step "goose format --check"
+"$goose" format --check "$root"
+
 for f in "$root"/test/*.goose "$root"/bench/*.goose; do
     step "check ${f#"$root"/}"
     "$goose" check "$f"
