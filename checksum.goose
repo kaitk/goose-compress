@@ -92,7 +92,7 @@ let X2N = x2n_table();
 
 fn x2n_table() -> u32[32] {
     var t: u32[32] = [0; 32];
-    var p: u32 = 1 << 30;
+    var p: u32     = 1 << 30;
     for k in 32 {
         t[k] = p;
         p = gf2_mul(p, p);
@@ -170,13 +170,13 @@ let XXH_P4: u64 = 0x85EBCA77C2B2AE63;
 let XXH_P5: u64 = 0x27D4EB2F165667C5;
 
 struct Xxh64 {
-    v1: u64 = XXH_P1 + XXH_P2,
-    v2: u64 = XXH_P2,
-    v3: u64 = 0,
-    v4: u64 = 0 - XXH_P1,
+    v1:    u64 = XXH_P1 + XXH_P2,
+    v2:    u64 = XXH_P2,
+    v3:    u64 = 0,
+    v4:    u64 = 0 - XXH_P1,
     total: u64 = 0,
-    nbuf: i64 = 0,
-    buf: u8[32],
+    nbuf:  i64 = 0,
+    buf:   u8[32],
 }
 
 fn xxh64_reset(x: Xxh64&) {

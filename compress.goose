@@ -25,9 +25,9 @@ let STORED_MAX = 65535;
 // A stream being compressed. Its blocks depend only on its input and where it
 // was flushed, not on how the input was split across writes.
 struct Encoder {
-    format: i64 = GZIP,
-    level: i64 = DEFAULT_LEVEL,
-    started: bool = false,
+    format:   i64  = GZIP,
+    level:    i64  = DEFAULT_LEVEL,
+    started:  bool = false,
     finished: bool = false,
     // CRC-32 for gzip, Adler-32 for zlib.
     check: u32 = 0,

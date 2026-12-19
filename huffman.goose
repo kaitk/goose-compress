@@ -13,7 +13,7 @@ let HUFF_MAX = 288;
 // code bit-reversed, since DEFLATE packs Huffman codes from their most
 // significant bit (RFC 1951 §3.1.1).
 struct Huff {
-    len: u8[HUFF_MAX],
+    len:  u8[HUFF_MAX],
     code: u16[HUFF_MAX],
 }
 
@@ -39,8 +39,8 @@ fn huff_build(freq: const u32[:], h: Huff&, limit: i64, a: i64[HUFF_MAX]&) {
 
 // Sets h.len as huff_build does, and leaves h.code alone.
 fn huff_lengths(freq: const u32[:], h: Huff&, limit: i64) {
-    var count: i64[16] = [0; 16];
-    var a: i64[HUFF_MAX] = [0; HUFF_MAX];
+    var count: i64[16]       = [0; 16];
+    var a:     i64[HUFF_MAX] = [0; HUFF_MAX];
     lengths(freq, h, limit, count, a);
 }
 
@@ -163,7 +163,7 @@ fn huff_codes(h: Huff&, nsym: i64 = HUFF_MAX) {
 fn codes(h: Huff&, nsym: i64, count: const i64[16]&) {
     let lens = h.len[..nsym];
     var next: u32[16] = [0; 16];
-    var code: u32 = 0;
+    var code: u32     = 0;
     for b in 2..16 {
         code = (code + count[b - 1] as! u32) << 1;
         next[b] = code;

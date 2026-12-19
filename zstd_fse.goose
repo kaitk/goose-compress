@@ -23,8 +23,8 @@ struct Fse {
     // The distribution, of nsym symbols; -1 is a probability "less than 1".
     nsym: i64 = 0,
     norm: i64[FSE_SYMS],
-    dnb: i32[FSE_SYMS],
-    dfs: i32[FSE_SYMS],
+    dnb:  i32[FSE_SYMS],
+    dfs:  i32[FSE_SYMS],
     next: u16[FSE_STATES],
 }
 
@@ -189,9 +189,9 @@ fn put_fse_header(b: Bits&, norm: const i64[:], log: i64) {
 // A bit writer for headers and other short streams, least significant bit
 // first.
 struct Bits {
-    o: i64 = 0,
+    o:   i64 = 0,
     acc: u64 = 0,
-    n: i64 = 0,
+    n:   i64 = 0,
     buf: u8[256],
 }
 

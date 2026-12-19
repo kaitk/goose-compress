@@ -31,7 +31,7 @@ fn main() {
     }
     var data: u8[>..] = [];
     guard read_file(a[2], data) else { write_stderr("can't read input\n"); exit(1); }
-    var out: u8[>..] = [];
+    var out:   u8[>..]  = [];
     var rates: f64[>..] = [];
     for i in runs {
         out.clear();

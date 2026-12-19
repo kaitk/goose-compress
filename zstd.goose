@@ -50,17 +50,17 @@ let ZSTD_SEQ_MAX = 1 << 14;
 // not on how the input was split across writes: a block is matched once it
 // is whole, at ZSTD_BLOCK_MAX bytes or at a flush.
 struct ZstdEncoder {
-    level: i64 = ZSTD_DEFAULT_LEVEL,
-    started: bool = false,
+    level:    i64  = ZSTD_DEFAULT_LEVEL,
+    started:  bool = false,
     finished: bool = false,
-    check: Xxh64,
+    check:    Xxh64,
     // The offset of win[0], counted from the tables' last clear, which the
     // tables hold modulo 2^32. A stream starts a window past the last one's
     // end, so no entry it finds from before is in reach.
     base: i64 = ZSTD_WINDOW,
     // win[..fill] holds input; the next block starts at pos.
     fill: i64 = 0,
-    pos: i64 = 0,
+    pos:  i64 = 0,
     // The repeat offsets a decoder holds after the last compressed block
     // (§3.1.1.5), and the two offsets the matcher tries first, its last ones.
     rep0: i64 = 1,
@@ -76,9 +76,9 @@ struct ZstdEncoder {
     // The block's sequences: the literal length in bits 0-19, the match
     // length from bit 20, and the distance from bit 40, which the block's
     // coding replaces with the offset value. `matched` sums the match lengths.
-    nseq: i64 = 0,
+    nseq:    i64 = 0,
     matched: i64 = 0,
-    seqs: u64[ZSTD_SEQ_MAX],
+    seqs:    u64[ZSTD_SEQ_MAX],
     // The block's literals, copied in order as each sequence is stored.
     nlit: i64 = 0,
     lits: u8[ZSTD_BLOCK_MAX],
@@ -91,9 +91,9 @@ struct ZstdEncoder {
     // and the other slot free for the next block's. A frame has none until
     // its first such block.
     tables: bool = false,
-    cur: i64[3],
-    fse: Fse[6],
-    win: u8[ZSTD_WIN_SIZE],
+    cur:    i64[3],
+    fse:    Fse[6],
+    win:    u8[ZSTD_WIN_SIZE],
 }
 
 fn zstd_encoder(level: i64 = ZSTD_DEFAULT_LEVEL) -> ZstdEncoder {
@@ -254,7 +254,7 @@ fn match_zstd_fast(e: ZstdEncoder&, start: i64, end: i64) -> i64 {
             off2 = off1;
             off1 = d;
         }
-        let len = 4 + zstd_match_len(e.win,p - d + 4, p + 4, end - p - 4);
+        let len = 4 + zstd_match_len(e.win, p - d + 4, p + 4, end - p - 4);
         zstd_seq(e, anchor, p - anchor, d, len);
         ip = p + len;
         anchor = ip;
@@ -265,7 +265,7 @@ fn match_zstd_fast(e: ZstdEncoder&, start: i64, end: i64) -> i64 {
         // The offset before the last, at once, as a sequence with no
         // literals: a repeat offset.
         while ip <= limit && off2 <= ip && load32(e.win, ip - off2) == load32(e.win, ip) {
-            let n = 4 + zstd_match_len(e.win,ip - off2 + 4, ip + 4, end - ip - 4);
+            let n = 4 + zstd_match_len(e.win, ip - off2 + 4, ip + 4, end - ip - 4);
             let t = off2;
             off2 = off1;
             off1 = t;
@@ -327,7 +327,7 @@ fn match_zstd_dfast(e: ZstdEncoder&, start: i64, end: i64) -> i64 {
             if off1 <= ip + 1 && load32(e.win, ip + 1 - off1) == load32(e.win, ip + 1) {
                 p = ip + 1;
                 d = off1;
-                len = 4 + zstd_match_len(e.win,p - d + 4, p + 4, end - p - 4);
+                len = 4 + zstd_match_len(e.win, p - d + 4, p + 4, end - p - 4);
                 rep = true;
                 break;
             }
@@ -336,7 +336,7 @@ fn match_zstd_dfast(e: ZstdEncoder&, start: i64, end: i64) -> i64 {
             if dl >= 1 && dl < ZSTD_WINDOW && dl <= ip && load64(e.win, ip - dl) == load64(e.win, ip) {
                 p = ip;
                 d = dl;
-                len = 8 + zstd_match_len(e.win,p - d + 8, p + 8, end - p - 8);
+                len = 8 + zstd_match_len(e.win, p - d + 8, p + 8, end - p - 8);
                 break;
             }
             let cl1 = e.long[hl1];
@@ -344,11 +344,11 @@ fn match_zstd_dfast(e: ZstdEncoder&, start: i64, end: i64) -> i64 {
             if ds >= 1 && ds < ZSTD_WINDOW && ds <= ip && load32(e.win, ip - ds) == load32(e.win, ip) {
                 p = ip;
                 d = ds;
-                len = 4 + zstd_match_len(e.win,p - d + 4, p + 4, end - p - 4);
+                len = 4 + zstd_match_len(e.win, p - d + 4, p + 4, end - p - 4);
                 let d1 = ((e.base + ip1) as! u32 - cl1) as i64;
                 if d1 >= 1 && d1 < ZSTD_WINDOW && d1 <= ip1 &&
                    load64(e.win, ip1 - d1) == load64(e.win, ip1) {
-                    let n = 8 + zstd_match_len(e.win,ip1 - d1 + 8, ip1 + 8, end - ip1 - 8);
+                    let n = 8 + zstd_match_len(e.win, ip1 - d1 + 8, ip1 + 8, end - ip1 - 8);
                     if n > len {
                         p = ip1;
                         d = d1;
@@ -390,7 +390,7 @@ fn match_zstd_dfast(e: ZstdEncoder&, start: i64, end: i64) -> i64 {
         e.long[hash_long(load64(e.win, ip - 2))] = (e.base + ip - 2) as! u32;
         e.head[hash_short(load64(e.win, ip - 1))] = (e.base + ip - 1) as! u32;
         while ip <= limit && off2 <= ip && load32(e.win, ip - off2) == load32(e.win, ip) {
-            let n = 4 + zstd_match_len(e.win,ip - off2 + 4, ip + 4, end - ip - 4);
+            let n = 4 + zstd_match_len(e.win, ip - off2 + 4, ip + 4, end - ip - 4);
             let t = off2;
             off2 = off1;
             off1 = t;
@@ -461,8 +461,8 @@ fn zstd_block(e: ZstdEncoder&, out: u8[>..]&, start: i64, end: i64, last: bool) 
         var size = l.size + sh;
         var bound = size;
         // Each kind's mode and description, and the slot of its table.
-        var mode: i64[3] = [0; 3];
-        var slot: i64[3] = [0; 3];
+        var mode: i64[3]  = [0; 3];
+        var slot: i64[3]  = [0; 3];
         var desc: Bits[3] = [Bits { .. }; 3];
         if n > 0 {
             // The codes a coder starts in, the last sequence's.

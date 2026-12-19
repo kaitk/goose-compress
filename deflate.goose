@@ -42,15 +42,15 @@ let LAZY = [0, 0, 0, 0, 0, 1, 1, 1, 2, 2];
 struct Lz {
     level: i64,
     // Bits not yet appended to the output, the oldest in the low bits.
-    bits: u64,
+    bits:  u64,
     nbits: i64,
     // The stream offset of win[0], modulo 2^32. Offsets start at WSIZE, so an
     // empty table entry is never in reach (lz_reset).
     base: u32 = WSIZE,
     // win[..fill] holds input; pos is the next position to match, and the
     // current block covers win[block_start..pos].
-    fill: i64,
-    pos: i64,
+    fill:        i64,
+    pos:         i64,
     block_start: i64,
     // Each hash bucket's latest stream offset. An entry only suggests where a
     // match may start: it may be stale, or from 2^32 bytes back, so every
@@ -64,12 +64,12 @@ struct Lz {
     prev: u16[WSIZE],
     // A lazy level's match found at pos while it looked ahead, or a length
     // of 0.
-    ahead_len: i64,
+    ahead_len:  i64,
     ahead_dist: i64,
-    warm: u32,
+    warm:       u32,
     // The hash a search computed for the position after its own, and that
     // position's stream offset, or 0 for none: the next search takes it.
-    next_h: i64,
+    next_h:   i64,
     next_off: u32,
     // The block's symbols: a literal byte as itself, a match as its distance
     // above bit 8 and its length minus 3 below.
@@ -83,15 +83,15 @@ struct Lz {
     // end_block's codes and header, kept here because a local's literal zeroes
     // and copies it at each block (docs/goose-findings.md). Each block sets
     // every entry it reads.
-    lit: Huff,
+    lit:  Huff,
     dist: Huff,
-    hd: Header,
+    hd:   Header,
     // huff_build's scratch, for the same reason.
     tree: i64[HUFF_MAX],
     // put_syms's buffer, kept here because a local's literal zeroes it at each
     // block.
     stage: u8[STAGE + 8],
-    win: u8[WIN_SIZE],
+    win:   u8[WIN_SIZE],
 }
 
 // Starts z over as a new stream at level, which codes as it would in
@@ -546,15 +546,15 @@ fn put_le64(b: u8[:], v: u64) {
 // distance lengths it sends, then the code-length code, then both codes'
 // lengths as one sequence, coded with the code-length code.
 struct Header {
-    hlit: i64,
+    hlit:  i64,
     hdist: i64,
     hclen: i64,
     // The code-length symbols, each with its repeat count's extra bits above
     // bit 8: 16 repeats the last length 3-6 times, 17 a zero 3-10 times, and 18
     // a zero 11-138 times.
-    n: i64,
+    n:   i64,
     rle: u32[LIT_CODES + DIST_CODES],
-    cl: Huff,
+    cl:  Huff,
 }
 
 // The order the code-length code's lengths are sent in, and the extra bits of

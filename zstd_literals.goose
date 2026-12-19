@@ -18,21 +18,21 @@ struct ZstdLits {
     // values the block types share.
     kind: i64 = 0,
     // The literals, the section's bytes, and its header's.
-    n: i64 = 0,
+    n:    i64 = 0,
     size: i64 = 0,
-    lh: i64 = 0,
-    rle: u8 = 0,
+    lh:   i64 = 0,
+    rle:  u8  = 0,
     // Huffman coded: each byte's code, and the bytes after the header.
-    len: u8[256],
-    code: u16[256],
+    len:   u8[256],
+    code:  u16[256],
     csize: i64 = 0,
     // The code's description, its weights direct or FSE coded (§4.2.1.1).
     ndesc: i64 = 0,
-    desc: u8[128],
+    desc:  u8[128],
     // The literals go in one stream below 256 of them, else four, each a
     // quarter of them but the last. Each stream's bytes.
     nstreams: i64 = 1,
-    bytes: i64[4],
+    bytes:    i64[4],
 }
 
 // Plans the block's literals, `lits`, into l.
@@ -50,11 +50,11 @@ fn plan_literals(lits: const u8[:], l: ZstdLits&) {
     // time in 4 tables, so a run of one byte doesn't make each count wait for
     // the one before.
     var hist: u32[1024] = [0; 1024];
-    var freq: u32[256] = [0; 256];
-    var c0: u32[256] = [0; 256];
-    var c1: u32[256] = [0; 256];
-    var c2: u32[256] = [0; 256];
-    var c3: u32[256] = [0; 256];
+    var freq: u32[256]  = [0; 256];
+    var c0:   u32[256]  = [0; 256];
+    var c1:   u32[256]  = [0; 256];
+    var c2:   u32[256]  = [0; 256];
+    var c3:   u32[256]  = [0; 256];
     for k in l.nstreams {
         let run = lits[k * seg..min((k + 1) * seg, n)];
         var q = 0;
