@@ -24,7 +24,8 @@ step() {
 }
 
 step "goose format --check"
-"$goose" format --check "$root"
+# Not $root itself: build/ holds the Goose release, with files that would fail.
+"$goose" format --check "$root"/*.goose "$root/test" "$root/bench"
 
 for f in "$root"/test/*.goose "$root"/bench/*.goose; do
     step "check ${f#"$root"/}"
