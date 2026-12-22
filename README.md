@@ -2,9 +2,10 @@
 
 Compression package for [Goose](https://github.com/aardappel/goose): gzip, zlib, raw
 DEFLATE, and zstd encoders, bytes in and bytes out, with a streaming encoder that
-flushes. The encoders are the package's own: Goose, with C for the loops where C
-measures faster, which are CRC-32's carryless multiply, DEFLATE level 1's and level
-2's matchers, and the Huffman symbol coder, each giving the Goose code's output byte for byte
+flushes, and a one-shot zstd decoder with a limit on its output. The encoders are the
+package's own: Goose, with C for the loops where C measures faster, which are CRC-32's
+carryless multiply, DEFLATE level 1's and level 2's matchers, and the Huffman symbol
+coder, each giving the Goose code's output byte for byte
 ([decisions](docs/decisions.md)). Its first user is
 [goose-http](https://github.com/kaitk/goose-http), which compresses responses with it.
 
@@ -12,6 +13,9 @@ For DEFLATE, levels 1 to 9 find LZ77 matches along hash chains, and at level 2 a
 from level 5 match lazily, after libdeflate's design. Each block is coded with a dynamic Huffman code built from it, the fixed code,
 or stored, whichever is shortest. For zstd, levels 1 and 3 follow libzstd's fast and double-fast matchers,
 and each block's literals and sequences are coded with tables chosen for it.
+
+The zstd decoder is all Goose. It takes any frame RFC 8878 describes but one that needs
+a dictionary, checks its checksum, and never appends more than the caller's limit.
 
 ## Status
 
@@ -24,7 +28,11 @@ and each block's literals and sequences are coded with tables chosen for it.
 | 🟢 | Raw DEFLATE | The same stream with no wrapper. |
 | 🟢 | zstd | Levels 1 and 3, libzstd's fast and double-fast matchers, with Huffman literals and FSE tables chosen per block; levels 2 to 22 run level 3. See [benchmarks](#benchmarks) for measured rates and output sizes. |
 | 🔴 | Brotli | Out of scope: HTTP servers serve it precompressed (task 002). |
-| 🔴 | Decoding | Out of scope for now. |
+
+| | Decoding | Notes |
+|---|---|---|
+| 🟢 | zstd | One-shot, with an output limit, on `main` and in no tag yet. No dictionaries and no streaming. |
+| 🔴 | gzip, zlib, raw DEFLATE | Out of scope for now. |
 
 | | Feature |
 |---|---|
@@ -60,10 +68,10 @@ fn main() {
 goose build hello.goose
 ```
 
-The tag `v0.1.7` has everything in the tables above. The package needs no other
-package. Its C, in `shim/`, is built through `compress.build` by the C compiler
-`goose build` already uses, and CPUs without a carryless multiply take CRC-32's Goose
-tables ([decisions](docs/decisions.md)).
+The tag `v0.1.7` has everything in the tables above but the zstd decoder. The package
+needs no other package. Its C, in `shim/`, is built through `compress.build` by the C
+compiler `goose build` already uses, and CPUs without a carryless multiply take CRC-32's
+Goose tables ([decisions](docs/decisions.md)).
 
 ## API
 
@@ -129,6 +137,32 @@ All in namespace `compress`. Output is appended to a `u8[>..]` the caller owns.
   they're cleared after 2 GB of streams, counting 128 KB more for each
   ([decisions](docs/decisions.md)). When the one-shot `compress` level is
   omitted, its default of 6 selects zstd's level-3 matcher.
+- **`compress::zstd_decompress(data, out, limit) -> compress::DecodeError`**: decodes the
+  zstd frames in `data` and appends their content, at most `limit` bytes, to `out`. On
+  any error, `out` is as it was. There's no default limit: choose one that fits what the
+  data should hold, since a frame of a few KB can expand to gigabytes.
+
+  ```goose
+  var text: u8[>..] = [];
+  let err = compress::zstd_decompress(zs, text, 1 << 20);
+  if err != compress::DecodeError.None { print("bad chunk: ", err); }
+  ```
+
+  | `DecodeError` | Means |
+  |---|---|
+  | `None` | All of `data` was decoded. |
+  | `Truncated` | `data` ends before its last frame does, or is empty. |
+  | `Damaged` | It isn't zstd, breaks the format, or doesn't match its checksum or content size. |
+  | `TooLarge` | The content is longer than `limit`. |
+  | `Dictionary` | A frame needs a dictionary. |
+  | `Unsupported` | A frame sets the header bit the RFC reserves. |
+
+  Frames one after another decode to their contents joined, skippable frames are skipped,
+  and any other bytes after a frame are `Damaged`. The window a frame declares isn't
+  limited: `out` is the window, so it takes no more memory than `limit`, but a `limit`
+  past what the program can hold ends the program when content reaches that, as any
+  append does. The first call builds a decoder of about 145 KB, which each program
+  instance keeps.
 - **`compress::crc32(crc, data)`** and **`compress::adler32(adler, data)`**: the
   checksums, continuing from a previous value. Start CRC-32 at 0 and Adler-32 at 1.
   **`compress::xxh64(data)`** is XXH64 with seed 0; `compress::Xxh64 { .. }`,
@@ -176,9 +210,13 @@ The [compiler findings](docs/goose-findings.md#goose-has-no-carryless-multiply)
 explain the CRC-32 limitation. Further performance work is tracked in
 [task 005](tasks/005-parity.md).
 
+Decoding zstd on an M1 Pro, JSON log lines in 256 KB frames run at 1.4 to 2.0 GB/s, 0.79
+to 0.84 of libzstd's rate, and four Silesia files at 0.9 to 1.9 GB/s, 0.86 to 0.99 of it
+([results](docs/results.md#zstd-decoding)).
+
 ## Credits
 
-No code is adopted from another encoder. The package follows these designs, and
+No code is adopted from another encoder or decoder. The package follows these designs, and
 [docs/credits.md](docs/credits.md) names what it takes from each:
 
 | Source | What the package follows |
@@ -186,7 +224,7 @@ No code is adopted from another encoder. The package follows these designs, and
 | zlib, RFCs 1950 to 1952 | CRC-32 table, Adler-32's `NMAX`, block size and type choice, 15-bit code limit, header level fields, sync flush |
 | Moffat and Katajainen (1995) | Optimal Huffman code lengths, computed in place |
 | [libdeflate](https://github.com/ebiggers/libdeflate) | Hash-chain search, lazy matching, each level's parameters, 8-byte symbol stores |
-| [libzstd](https://github.com/facebook/zstd) | zstd levels 1 and 3 (`ZSTD_fast`, `ZSTD_dfast`), literals, FSE tables |
+| [libzstd](https://github.com/facebook/zstd) | zstd levels 1 and 3 (`ZSTD_fast`, `ZSTD_dfast`), literals, FSE tables, the decoder's loops |
 | [klauspost/compress](https://github.com/klauspost/compress) | zstd level 1's 6-byte hash |
 | xxHash specification | XXH64 |
 | RFC 8878 | zstd's block format, predefined tables, and bitstream order |
@@ -203,11 +241,13 @@ huffman.goose        length-limited Huffman codes, for dynamic blocks and zstd's
 zstd.goose           the zstd frame, level 1 and 3 matching, and compressed blocks
 zstd_literals.goose  a zstd block's literals: Huffman coded, RLE, or raw
 zstd_fse.goose       zstd's FSE tables, normalized counts, and table descriptions
+zstd_decode.goose    the zstd decoder
 checksum.goose       CRC-32, Adler-32, and XXH64
 compress.build       the C that goose build compiles: shim/
 shim/                crc32.c, CRC-32 on the carryless multiply; deflate.c, level 1's
                      and level 2's matchers and the symbol coder
-test/                unit tests, and encode.goose, which scripts/roundtrip.py drives
+test/                unit tests, the programs scripts/ drives, encode.goose and decode.goose,
+                     and the decoder's comparison with libzstd, fuzz_zstd
 scripts/             test scripts
 bench/               the C harness for libdeflate, zlib-ng, and libzstd, the Go one for
                      klauspost/compress, the Goose one, and scripts

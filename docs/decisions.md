@@ -98,8 +98,34 @@ users, is [architecture](architecture.md). Measurements are recorded in
   `checksum.goose`'s buffer, `zstd_seq`'s literals, and the code lengths keep
   `copy_from`
   ([results](results-history.md#the-windows-copies-with-move_from), 2026-12-11).
-- **Encoding only.** Decoding is out of scope for now. goose-http doesn't decode request
-  bodies, and accepting them needs limits against decompression bombs (2026-10-12).
+- **zstd is decoded too, one-shot and under a limit; DEFLATE isn't.** A program that
+  stores data as zstd chunks has to read them back, and check them, without another
+  package. This replaces "Encoding only" (2026-10-12), which left decoding out because of
+  decompression bombs: the caller's `limit` is what that asked for. gzip, zlib, and raw
+  DEFLATE stay out, since nothing needs them yet, as do streaming and dictionaries (task
+  009, 2026-12-22).
+- **`zstd_decompress` has a name of its own, a limit without a default, and an enum for
+  what went wrong** (task 009, 2026-12-22):
+  - It takes no format, since there's one. A `decompress(data, out, format)` can come
+    with a second.
+  - The right limit depends on the data, and a default would be the bomb check a caller
+    forgets.
+  - `TooLarge`, `Truncated`, and `Damaged` are apart because callers act differently on
+    them: a larger limit, a retry of a short read, or a lost chunk.
+  - On an error, `out` is cut back to what it held. Keeping what was decoded would help
+    recovery, but the checksum comes last, so that content is unchecked. The cost is that
+    the function shrinks `out`, so a caller can't hold a slice of it across the call.
+  - Frames one after another and skippable frames are decoded and skipped, as RFC 8878 §3
+    defines them and the `zstd` command does. An empty input is `Truncated`, where
+    libzstd takes it for no frames: a stored chunk that comes back empty is lost data.
+  - The declared window isn't limited, since `out` is the window and `limit` already
+    bounds it.
+- **The zstd decoder is Goose, with no C for now.** Every bounds check stripped from the
+  generated C gains 1.2 percent on log lines and 2.6 on `webster`, which is about what a
+  C copy of the same loops could, for code that reads damaged input without the checks.
+  No hand-written C loop was measured. The rest of the gap, 16 to 21 percent on log
+  lines, is mostly in the sequence loop, and Goose's checks don't explain it
+  ([results](results.md#zstd-decoding), task 009, 2026-12-22).
 - **Bytes in, bytes out, streaming with flush.** A one-shot `compress`, and an `Encoder`
   with `write`, `flush`, and `finish`, each appending to a `u8[>..]` the caller owns.
   `flush` ends the output on a byte boundary with an empty stored block, as zlib's

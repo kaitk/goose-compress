@@ -247,3 +247,10 @@ callee's slice bounds, or `checkfree` code can state a loop invariant once.
 
 Workaround: level 1's loop is C, `shim/deflate.c`
 ([decisions](decisions.md), 2026-10-23).
+
+On `v2026.6`, the zstd decoder's sequence loop (`zstd_execute` in `zstd_decode.goose`)
+meets the same gap. The checks on its bit loads and its 16-byte copies stay, though the
+guards before them imply they hold. Naming the sums first, as in `let m = o + ll`, and
+comparing the names lets more of them go, and with that the loop ran 3 to 6 percent
+faster. The checks left cost 1.2 to 2.6 percent ([results](results.md#zstd-decoding),
+2026-12-22), so that loop stays Goose.

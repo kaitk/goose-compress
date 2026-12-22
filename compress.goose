@@ -7,6 +7,7 @@ import std;
 import .checksum;
 import .deflate;
 import .zstd;
+import .zstd_decode;
 
 // The container around the DEFLATE stream: gzip (RFC 1952), zlib (RFC 1950), or
 // none (RFC 1951 alone, HTTP's "deflate" being zlib's). ZSTD is zstd (RFC 8878),

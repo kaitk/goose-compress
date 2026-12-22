@@ -15,8 +15,8 @@ hashing, bit-packing, and Huffman tables, the byte work Goose is meant to do wel
 those C libraries, with klauspost/compress in Go, are what the encoders are benchmarked
 against, in `bench/`.
 
-It encodes only. Accepting compressed request bodies would need limits against
-decompression bombs, and goose-http doesn't decode them.
+It decodes zstd, for data a program stored compressed, and nothing else: goose-http
+doesn't decode request bodies.
 
 ## Formats and the API
 
@@ -88,3 +88,28 @@ be held per connection:
 - **Coding.** Literals are Huffman coded per block where that's shortest. Each kind of
   sequence code takes whichever table codes the block in the fewest bits: one built
   from the block, the predefined one, an RLE table, or the last block's, repeated.
+
+## Decoding zstd
+
+`compress::zstd_decompress(data, out, limit)` decodes whole frames from one buffer into
+another, so the output it has written is also the window that matches copy from. It
+reads its input as hostile:
+
+- **The limit bounds the output, whatever a frame claims.** A frame whose header gives a
+  size over the limit is refused before anything is written. `out` grows a block at a
+  time, by at most 128 KB, as blocks arrive, so a false size allocates nothing, and a
+  frame that gives none stops at the limit.
+- **Every length is checked against what holds it**: blocks against the input and the
+  block maximum, literals against the block, a match's offset against what the frame has
+  decoded, and each bitstream against its exact end. Goose's bounds checks stay on
+  behind these, so a mistake in them would end the program rather than read or write
+  out of bounds.
+- **Any error leaves `out` as it was**, so a caller can't take part of a damaged frame
+  for its content. What's wrong is one of five `DecodeError` values.
+
+Bitstreams are read backwards by a position counted in bits: a load of 8 bytes ending at
+it gives the next 56 bits or more, with no buffer to refill. A frame's headers always
+come before a stream, so the load never starts before the input. Huffman codes are
+looked up in one table of 2^11 entries, and four streams are decoded side by side, five
+symbols for each load. Sequences are carried out as they're decoded, with copies of 16
+bytes that may write past their end, into 32 bytes of slack that is cut off after.

@@ -3,6 +3,17 @@
 What each tag adds. Earlier tags are described by their commits and
 [results history](docs/results-history.md).
 
+## Unreleased
+
+- `compress::zstd_decompress(data, out, limit)` decodes zstd frames: any that RFC 8878
+  describes but those that need a dictionary, with the checksum checked. It appends at
+  most `limit` bytes, and says what was wrong as a `compress::DecodeError`, with `out`
+  as it was. On an M1 Pro, JSON log lines in 256 KB frames run at 1.4 to 2.0 GB/s, 0.79
+  to 0.84 of libzstd's rate, and four Silesia files at 0.9 to 1.9 GB/s, 0.86 to 0.99 of
+  it ([results](docs/results.md#zstd-decoding)).
+
+The encoders give v0.1.7's output byte for byte.
+
 ## v0.1.7 (2026-12-17)
 
 Level 1, the level HTTP servers use for responses, is faster and smaller on small JSON

@@ -34,26 +34,16 @@ fn fse_table(norm: const i64[:], log: i64) -> Fse {
     return f;
 }
 
-// Builds f from a distribution of 2^log, spreading its symbols over the
-// states as a decoder does (§4.1.1).
-fn fse_build(f: Fse&, norm: const i64[:], log: i64) {
+// Sets sym[..2^log] to each state's symbol (§4.1.1): "less than 1" symbols take
+// a state each from the end, the rest are spread over the others.
+fn fse_spread(sym: u8[:], norm: const i64[:], log: i64) {
     let size = 1 << log;
-    f.log = log;
-    f.nsym = norm.len;
-    var sym: u8[FSE_STATES] = [0; FSE_STATES];
-    // Where each symbol's states start in next, in the order a decoder
-    // numbers them.
-    var at: i64[FSE_SYMS + 1] = [0; FSE_SYMS + 1];
-    // "Less than 1" symbols take a state each from the end, the rest are
-    // spread over the others.
     var high = size - 1;
     for p, s in norm {
-        f.norm[s] = p;
         if p == -1 {
             sym[high] = s as! u8;
             high--;
         }
-        at[s + 1] = at[s] + abs(p);
     }
     let step = (size >> 1) + (size >> 3) + 3;
     var u = 0;
@@ -63,6 +53,22 @@ fn fse_build(f: Fse&, norm: const i64[:], log: i64) {
             u = (u + step) & (size - 1);
             while u > high { u = (u + step) & (size - 1); }
         }
+    }
+}
+
+// Builds f from a distribution of 2^log.
+fn fse_build(f: Fse&, norm: const i64[:], log: i64) {
+    let size = 1 << log;
+    f.log = log;
+    f.nsym = norm.len;
+    var sym: u8[FSE_STATES] = [0; FSE_STATES];
+    fse_spread(sym, norm, log);
+    // Where each symbol's states start in next, in the order a decoder
+    // numbers them.
+    var at: i64[FSE_SYMS + 1] = [0; FSE_SYMS + 1];
+    for p, s in norm {
+        f.norm[s] = p;
+        at[s + 1] = at[s] + abs(p);
     }
     // A symbol of probability p reads log - k or log - k + 1 bits, where 2^k
     // is the highest power of two below p, the fewer from the states below

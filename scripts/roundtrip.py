@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Checks the encoder's output against gzip, zstd, and Python's zlib and
-compression.zstd.
+compression.zstd, and zstd's against the package's own decoder too.
 
 Runs build/encode (test/encode.goose) on each input in each format and at each
 level, one-shot and streamed, and fails on the first output that doesn't
@@ -13,8 +13,11 @@ dynamic code of exactly 15. An input whose statistics change must take each of
 zstd's sequence table modes, built and repeated ones among them. Then a fuzz run
 of random inputs, levels, and plans, seeded for repeatability.
 
-    scripts/roundtrip.py [ENCODE] [--levels 0,1,2,6,9] [--zstd-levels 1,3]
-                         [--fuzz N] [--seed S]
+Every zstd output also goes through build/decode (test/decode.goose), which
+must give the input back within a limit of its exact size.
+
+    scripts/roundtrip.py [ENCODE] [--decode DECODE] [--levels 0,1,2,6,9]
+                         [--zstd-levels 1,3] [--fuzz N] [--seed S]
 """
 
 import argparse
@@ -22,6 +25,7 @@ import heapq
 import json
 import os
 import random
+import struct
 import subprocess
 import sys
 import tempfile
@@ -217,6 +221,57 @@ class Failure(Exception):
     pass
 
 
+# The package's DecodeError values, in order.
+ERRORS = ["None", "Truncated", "Damaged", "TooLarge", "Dictionary", "Unsupported"]
+
+
+def decode_all(decode, frames, tmp):
+    """Runs test/decode.goose once on (frame, limit) pairs, and returns each
+    one's error by name and its content."""
+    src = os.path.join(tmp, "frames")
+    dst = os.path.join(tmp, "contents")
+    with open(src, "wb") as f:
+        for frame, limit in frames:
+            f.write(struct.pack("<qq", len(frame), limit) + frame)
+    p = subprocess.run([decode, src, dst], capture_output=True, text=True)
+    if p.returncode != 0:
+        raise Failure(f"decode exited {p.returncode}: {p.stderr.strip()}")
+    with open(dst, "rb") as f:
+        out = f.read()
+    at = 0
+    results = []
+    while at < len(out):
+        err, n = struct.unpack_from("<Bq", out, at)
+        results.append((ERRORS[err], out[at + 9:at + 9 + n]))
+        at += 9 + n
+    if len(results) != len(frames):
+        raise Failure(f"decode gave {len(results)} results for {len(frames)} frames")
+    return results
+
+
+class OwnDecoder:
+    """Holds zstd outputs and what they were made of, and decodes them with the
+    package's decoder many at a time."""
+
+    def __init__(self, decode, tmp):
+        self.decode, self.tmp = decode, tmp
+        self.held, self.size = [], 0
+
+    def add(self, frame, data, name):
+        self.held.append((frame, data, name))
+        self.size += len(frame) + len(data)
+        if self.size > 30_000_000:
+            self.flush()
+
+    def flush(self):
+        held, self.held, self.size = self.held, [], 0
+        results = decode_all(self.decode, [(f, len(d)) for f, d, _ in held], self.tmp)
+        for (_, data, name), (err, got) in zip(held, results):
+            if err != "None" or got != data:
+                sys.exit(f"FAIL {name}: the package's decoder: {err}, {len(got)} "
+                         f"bytes for {len(data)}")
+
+
 def run(encode, fmt, level, data, plan, tmp):
     src = os.path.join(tmp, "in")
     dst = os.path.join(tmp, "out")
@@ -239,9 +294,9 @@ def level_limit(limit, level, strong=STRONG_LEVEL):
     return limit
 
 
-def check(encode, fmt, level, data, plan, tmp, limit=None):
+def check(encode, own, fmt, level, data, plan, tmp, limit=None):
     if fmt == "zstd":
-        check_zstd(encode, level, data, plan, tmp, limit)
+        check_zstd(encode, own, level, data, plan, tmp, limit)
         return
     out, path, flushes = run(encode, fmt, level, data, plan, tmp)
     got = zlib.decompress(out, WBITS[fmt])
@@ -264,7 +319,7 @@ def check(encode, fmt, level, data, plan, tmp, limit=None):
         raise Failure(f"{len(out)} bytes out, over {limit} of the {len(data)} in")
 
 
-def check_zstd(encode, level, data, plan, tmp, limit=None):
+def check_zstd(encode, own, level, data, plan, tmp, limit=None):
     out, path, flushes = run(encode, "zstd", level, data, plan, tmp)
     # Decompressing checks the content checksum too.
     try:
@@ -273,6 +328,7 @@ def check_zstd(encode, level, data, plan, tmp, limit=None):
         raise Failure(f"compression.zstd: {e}")
     if got != data:
         raise Failure(f"compression.zstd gave {len(got)} bytes, not the {len(data)} in")
+    own.add(out, data, f"zstd level {level}, {len(data)} bytes, plan {str(plan)[:40]}")
     if plan is None:
         p = subprocess.run(["zstd", "-dcq", path], capture_output=True)
         if p.returncode != 0 or p.stdout != data:
@@ -440,6 +496,7 @@ def fuzz_plan(r, n):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("encode", nargs="?", default=os.path.join(ROOT, "build", "encode"))
+    ap.add_argument("--decode", default=os.path.join(ROOT, "build", "decode"))
     ap.add_argument("--levels", default="0,1,2,6,9")
     ap.add_argument("--zstd-levels", default="1,3")
     ap.add_argument("--fuzz", type=int, default=200)
@@ -451,6 +508,7 @@ def main():
     runs += [("zstd", level) for level in zlevels]
     cases = 0
     with tempfile.TemporaryDirectory() as tmp:
+        own = OwnDecoder(args.decode, tmp)
         for name, data, limit, zlimit in inputs():
             for fmt, level in runs:
                 lim = (level_limit(zlimit, level, ZSTD_STRONG_LEVEL) if fmt == "zstd"
@@ -459,7 +517,7 @@ def main():
                        else level_limit(limit, level))
                 for pname, plan in [("one-shot", None)] + list(plans(len(data))):
                     try:
-                        check(args.encode, fmt, level, data, plan, tmp,
+                        check(args.encode, own, fmt, level, data, plan, tmp,
                               lim if plan is None else None)
                     except Failure as e:
                         sys.exit(f"FAIL {name}, {fmt}, level {level}, {pname}: {e}")
@@ -486,11 +544,12 @@ def main():
             fmt, level = r.choice(runs)
             plan = fuzz_plan(r, n)
             try:
-                check(args.encode, fmt, level, data, plan, tmp)
+                check(args.encode, own, fmt, level, data, plan, tmp)
             except Failure as e:
                 sys.exit(f"FAIL fuzz {i} (seed {args.seed}), {fmt}, level {level}, "
                          f"{n} bytes, plan {plan!r}: {e}")
             cases += 1
+        own.flush()
     print(f"roundtrip: {cases} cases ok")
 
 

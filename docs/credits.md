@@ -1,6 +1,6 @@
 # Credits
 
-No code is adopted from another encoder. The package follows the designs below, and
+No code is adopted from another encoder or decoder. The package follows the designs below, and
 this page names what it takes from each. libdeflate
 ([ebiggers/libdeflate](https://github.com/ebiggers/libdeflate)) and zlib-ng
 ([zlib-ng/zlib-ng](https://github.com/zlib-ng/zlib-ng)) are the benchmark's DEFLATE
@@ -95,6 +95,22 @@ inputs up to 128 KB:
 - Each table's accuracy (`FSE_optimalTableLog` again).
 - Probabilities "less than 1" only in blocks of 2,048 sequences and more
   (`ZSTD_useLowProbCount`).
+
+### Decoding
+
+- The decoding tables' form, a state's baseline, bits, and next state in one 8-byte entry
+  (`ZSTD_seqSymbol`), and when a sequence needs a second load of bits.
+- Choosing a repeat offset by the offset code alone, which is known before the bits are
+  (`ZSTD_decodeSequence`).
+- Four Huffman streams side by side, five symbols a load, with a table filled out to 11
+  bits (`HUF_decompress4X1`'s fast loop).
+- Copies of 16 bytes that write past their end (`ZSTD_wildcopy`).
+
+The output limit that counts only appended bytes, and tests that compare two decoders on
+damaged input under the address sanitizer, are also how
+[SorinS/gslib](https://github.com/SorinS/gslib) handles its decoders.
+
+### Table choice
 
 Choosing each table by its estimated bits, where libzstd's fast levels use rules of
 thumb, is this package's.

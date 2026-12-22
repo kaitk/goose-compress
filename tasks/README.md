@@ -48,8 +48,9 @@ for the latest measurements.
 Tasks 001 (gzip and zlib), 004 (zstd), and 007 (the tests on Goose's convention) are
 done and in `000-archive/`.
 Task 003 records the earlier DEFLATE tuning; task 005 continues that work for both
-DEFLATE and zstd on the Ryzen, aiming for parity with the C libraries or a decision
-to proxy to them. Task 002, brotli, waits
-on a measurement that shows it's needed. See the [latest results](../docs/results.md)
-for the measured gaps. Task 006 moves the build to Goose releases; its Windows and Linux
-test runs remain. Task 008 looks for a `load32` that is fast under both clang and gcc.
+DEFLATE and zstd on the Ryzen, aiming for parity with the C libraries or a decision to
+proxy to them. Task 002, brotli, waits on a measurement that shows it's needed. See the
+[latest results](../docs/results.md) for the measured gaps. Task 006 moves the build to
+Goose releases; its Windows and Linux test runs remain. Task 008 looks for a `load32`
+that is fast under both clang and gcc. Task 009, the zstd decoder, works; its x86-64 and
+Linux runs remain.

@@ -1,0 +1,15 @@
+nothing: DecodeError.Truncated
+gzip: DecodeError.Damaged
+a wrong checksum: DecodeError.Damaged
+too little content: DecodeError.Damaged
+more content than it says: DecodeError.Damaged
+a reserved block type: DecodeError.Damaged
+a block over its window: DecodeError.Damaged
+bytes after the frame: DecodeError.Damaged
+a dictionary: DecodeError.Dictionary
+the reserved bit: DecodeError.Unsupported
+a huge size: DecodeError.TooLarge
+a larger one: DecodeError.TooLarge
+a bomb: DecodeError.TooLarge
+parts that are truncated: 57
+changed bytes that give an error: 14227 of 14535

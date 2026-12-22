@@ -2,8 +2,9 @@
 # Runs every test this repository has, and fails on the first step that fails:
 # the typecheck of each root file under test/ and bench/, the tests under
 # test/<area>/ (test/run_tests.py, which reports all of its failures), then
-# test/encode.goose built with goose build and its output checked against gzip
-# and Python's zlib (scripts/roundtrip.py).
+# test/encode.goose and test/decode.goose built with goose build, the encoder's
+# output checked against gzip, zstd, and Python's zlib (scripts/roundtrip.py),
+# and the zstd decoder's against libzstd (scripts/decode.py).
 #
 # GOOSE or GOOSE_COMMIT names the compiler (default: the pinned release,
 # scripts/goose.sh), and CC the C compiler for goose build (default: the one
@@ -35,9 +36,13 @@ done
 step "test/run_tests.py"
 python3 "$root/test/run_tests.py"
 
-step "build test/encode.goose"
+step "build test/encode.goose and test/decode.goose"
 mkdir -p "$root/build"
 "$goose" build ${CC:+--cc "$CC"} -o "$root/build/encode" "$root/test/encode.goose"
+"$goose" build ${CC:+--cc "$CC"} -o "$root/build/decode" "$root/test/decode.goose"
 
 step "roundtrip.py"
-python3 "$root/scripts/roundtrip.py" "$root/build/encode$exe"
+python3 "$root/scripts/roundtrip.py" "$root/build/encode$exe" --decode "$root/build/decode$exe"
+
+step "decode.py"
+python3 "$root/scripts/decode.py" "$root/build/decode$exe"
