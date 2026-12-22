@@ -210,8 +210,8 @@ The [compiler findings](docs/goose-findings.md#goose-has-no-carryless-multiply)
 explain the CRC-32 limitation. Further performance work is tracked in
 [task 005](tasks/005-parity.md).
 
-Decoding zstd on an M1 Pro, JSON log lines in 256 KB frames run at 1.4 to 2.0 GB/s, 0.79
-to 0.84 of libzstd's rate, and four Silesia files at 0.9 to 1.9 GB/s, 0.86 to 0.99 of it
+Decoding zstd on an M1 Pro, JSON log lines in 256 KB frames run at 1.6 to 2.1 GB/s, 0.83
+to 0.90 of libzstd's rate, and four Silesia files at 0.8 to 2.1 GB/s, 0.88 to 0.97 of it
 ([results](docs/results.md#zstd-decoding)).
 
 ## Credits

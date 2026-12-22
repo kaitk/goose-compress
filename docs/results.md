@@ -145,29 +145,34 @@ bodies are in `bench/json/`. Other work kept the load average at 14 throughout.
 
 ### zstd decoding
 
-2026-12-22, task 009, the decoder's first version. macOS 27.3, Goose `v2026.6`, `goose
+2026-12-22, task 009, the decoder's second version. macOS 27.3, Goose `v2026.6`, `goose
 build` defaults (`-O2`) with Apple clang 21.0.0 (`clang-2100.5.3.3`), against libzstd
 v1.5.7's `ZSTD_decompressDCtx`, a CMake `Release` build (`-O3`) with its default
 options. `RUNS=40 bench/decode.sh`: libzstd wrote the frames, each with the checksum,
 which both decoders check. `logs.json` is 16 MB of made-up JSON log lines in frames of
 256 KB; the others are one frame each. MB/s of content, the median of 40 runs, one
-decoder's after the other's; ratio is the frames' share of the content. An earlier run
-of 20 gave medians within 4 percent of these. Load average 3.7 to 4.0; no other
-benchmark ran.
+decoder's after the other's; ratio is the frames' share of the content. Load average 5
+to 6; no other benchmark ran.
 
 | Content | Level | Ratio | goose | libzstd | goose / libzstd |
 |---|---:|---:|---:|---:|---:|
-| logs.json | 1 | 0.190 | 1,563 | 1,989 | 0.79 |
-| logs.json | 3 | 0.214 | 1,432 | 1,734 | 0.83 |
-| logs.json | 9 | 0.191 | 1,645 | 1,962 | 0.84 |
-| logs.json | 19 | 0.164 | 1,983 | 2,457 | 0.81 |
-| dickens | 3 | 0.359 | 1,009 | 1,111 | 0.91 |
-| webster | 3 | 0.292 | 1,165 | 1,357 | 0.86 |
-| xml | 3 | 0.119 | 1,944 | 2,238 | 0.87 |
-| x-ray | 3 | 0.718 | 851 | 858 | 0.99 |
+| logs.json | 1 | 0.190 | 1,749 | 1,981 | 0.88 |
+| logs.json | 3 | 0.214 | 1,565 | 1,734 | 0.90 |
+| logs.json | 9 | 0.191 | 1,699 | 1,976 | 0.86 |
+| logs.json | 19 | 0.164 | 2,069 | 2,493 | 0.83 |
+| dickens | 3 | 0.359 | 1,007 | 1,148 | 0.88 |
+| webster | 3 | 0.292 | 1,217 | 1,346 | 0.90 |
+| xml | 3 | 0.119 | 2,136 | 2,201 | 0.97 |
+| x-ray | 3 | 0.718 | 833 | 855 | 0.97 |
 
-The time is mostly in the sequence loop: a sampling profile of the decoder on the log
-lines at level 3 has about 71 percent there, 14 in the Huffman streams, 10 in XXH64, and
+Against the first version (commit `e1e5290`), this one resolves the two common kinds of
+offset with selects instead of a branch, and copies a match in steps of 32 bytes from its
+start. In 3 rounds of old, new, new, old, 15 runs each, the median went up 10 percent on
+the log lines at levels 1 and 3 and 4 percent at level 19, and down 4 percent on `dickens`
+and 2 on `x-ray`.
+
+What follows was measured on the first version. The time is mostly in the sequence loop: a
+sampling profile of the decoder on the log lines at level 3 has about 71 percent there, 14 in the Huffman streams, 10 in XXH64, and
 5 in building tables. libzstd's profile splits much the same way, so the gap is the
 sequence loop's.
 

@@ -606,28 +606,22 @@ fn zstd_execute(d: ZstdDecoder&, data: const u8[:], from: i64, count: i64, nlit:
         let nm = ((em >> 8) & 255) as! i64;
         let ml = (em >> 32) as! u32 + bits_top(x << no as! u64, nm) as! u32;
         var off = (eo >> 32) as! i64 + bits_top(x, no) - 3;
-        // The same as off > 0, but known before the load is, so a wrong guess of
-        // it costs less.
-        if no > 1 {
-            rep2 = rep1;
+        // The offset values 1 to 3 are the last offsets, one on where the
+        // sequence has no literals, and then 3 is the last one less 1.
+        let none = el >> 32 == 0;
+        if no == 1 {
+            let r = off + (if none { 3 } else { 2 });
+            off = if r == 1 { rep1 } else if r == 2 { rep2 } else { rep0 - 1 };
+            if r > 1 { rep2 = rep1; }
             rep1 = rep0;
-            rep0 = off;
         } else {
-            // The offset values 1 to 3 are the last offsets, one on where the
-            // sequence has no literals, and then 3 is the last one less 1. The
-            // first case is a select, since a sequence has none at random.
-            let none = el >> 32 == 0;
-            if no == 0 {
-                off = if none { rep1 } else { rep0 };
-                rep1 = if none { rep0 } else { rep1 };
-            } else {
-                let r = off + (if none { 3 } else { 2 });
-                off = if r == 1 { rep1 } else if r == 2 { rep2 } else { rep0 - 1 };
-                if r > 1 { rep2 = rep1; }
-                rep1 = rep0;
-            }
-            rep0 = off;
+            // Select between a new offset and repeat code 1. Both are common.
+            let repeat = if none { rep1 } else { rep0 };
+            off = if no == 0 { repeat } else { off };
+            rep2 = if no == 0 { rep2 } else { rep1 };
+            rep1 = if no == 0 && !none { rep1 } else { rep0 };
         }
+        rep0 = off;
         // An offset's and a match length's bits take up to 47 of the load's 56,
         // and the rest, up to 42, may need another.
         p -= no + nm;
@@ -660,8 +654,7 @@ fn zstd_execute(d: ZstdDecoder&, data: const u8[:], from: i64, count: i64, nlit:
         copy16(w, o, lits, l);
         if ll > 16 { copy_on(w, o + 16, m, lits, l + 16, k); }
         if off >= 16 {
-            copy16(w, m, w, f);
-            if ml > 16 { copy_on(w, m + 16, e, w, f + 16, e); }
+            copy_on(w, m, e, w, f, e);
         } else {
             copy_near(w, f, m, e);
         }

@@ -123,7 +123,7 @@ users, is [architecture](architecture.md). Measurements are recorded in
 - **The zstd decoder is Goose, with no C for now.** Every bounds check stripped from the
   generated C gains 1.2 percent on log lines and 2.6 on `webster`, which is about what a
   C copy of the same loops could, for code that reads damaged input without the checks.
-  No hand-written C loop was measured. The rest of the gap, 16 to 21 percent on log
+  No hand-written C loop was measured. The rest of the gap, 10 to 17 percent on log
   lines, is mostly in the sequence loop, and Goose's checks don't explain it
   ([results](results.md#zstd-decoding), task 009, 2026-12-22).
 - **Bytes in, bytes out, streaming with flush.** A one-shot `compress`, and an `Encoder`
