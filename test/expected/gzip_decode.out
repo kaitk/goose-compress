@@ -1,0 +1,60 @@
+a fixed block: DecodeError.None, "kept ab"
+a stored block: DecodeError.None, "kept ab"
+no content: DecodeError.None, "kept "
+exactly the limit: DecodeError.None, "kept ab"
+over the limit: DecodeError.TooLarge, "kept "
+over a limit of 0: DecodeError.TooLarge, "kept "
+two members: DecodeError.None, "kept abcd"
+two members, the limit for one: DecodeError.TooLarge, "kept "
+level 0
+words: ok
+  one byte short: ok
+  one byte over: ok
+300 KB of text: ok
+  one byte short: ok
+  one byte over: ok
+200 KB of literals: ok
+  one byte short: ok
+  one byte over: ok
+repeats at 32768: ok
+  one byte short: ok
+  one byte over: ok
+level 1
+words: ok
+  one byte short: ok
+  one byte over: ok
+300 KB of text: ok
+  one byte short: ok
+  one byte over: ok
+200 KB of literals: ok
+  one byte short: ok
+  one byte over: ok
+repeats at 32768: ok
+  one byte short: ok
+  one byte over: ok
+level 6
+words: ok
+  one byte short: ok
+  one byte over: ok
+300 KB of text: ok
+  one byte short: ok
+  one byte over: ok
+200 KB of literals: ok
+  one byte short: ok
+  one byte over: ok
+repeats at 32768: ok
+  one byte short: ok
+  one byte over: ok
+level 9
+words: ok
+  one byte short: ok
+  one byte over: ok
+300 KB of text: ok
+  one byte short: ok
+  one byte over: ok
+200 KB of literals: ok
+  one byte short: ok
+  one byte over: ok
+repeats at 32768: ok
+  one byte short: ok
+  one byte over: ok

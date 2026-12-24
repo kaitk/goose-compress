@@ -26,6 +26,7 @@ zlib and its RFCs (1950, 1951, and 1952). Also from zlib:
 - Hashing inside a match only up to a length (`max_insert_length`), as levels 1 and 2
   do: level 1 hashes no position inside a match, level 2 those inside matches of up
   to 6 bytes.
+- Which Huffman codes the decoder refuses (`inflate_table`).
 
 ## Huffman code lengths
 
@@ -43,6 +44,11 @@ The optimal code lengths come from Moffat and Katajainen's in-place algorithm
 - Loading the next position's hash bucket early, as its prefetch does, and carrying
   that position's hash to the next search, as its `next_hashes` do.
 - Coding a block's symbols with 8-byte stores.
+- The DEFLATE decoder's design (`decompress_template.h`, `deflate_decompress.c`): tables of
+  2^11 and 2^8 entries with second tables for longer codes, an entry with the symbol's
+  base and all the bits it takes; building a table by doubling it a bit at a time; the
+  refill without a branch on how many bits are left; and looking up the next symbol
+  before a match is copied. The code is written from RFC 1951.
 
 ## Checksums
 

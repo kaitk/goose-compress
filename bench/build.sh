@@ -2,11 +2,11 @@
 # Builds what bench/run.sh runs, into build/bench/: libdeflate, zlib-ng, and
 # libzstd at their pins, in release mode with their default options, which
 # choose each CPU's fastest code at run time; bench/ref.c against all three;
-# bench/decode_ref.c against libzstd; bench/json_ref.c against libdeflate and
+# bench/decode_ref.c against all three; bench/json_ref.c against libdeflate and
 # zlib-ng; bench/klauspost with go build, which fetches klauspost/compress at
 # the version its go.mod pins; bench/bench.goose, bench/json.goose, and
 # bench/decode.goose with goose build; the Silesia corpus, checked against its
-# SHA-256; and 16 MB of log lines from bench/logs.py.
+# SHA-256; and 16 MB of log lines from bench/logs.py, as JSON and as OTLP.
 #
 # GOOSE or GOOSE_COMMIT names the compiler (default: the pinned release,
 # scripts/goose.sh), CC the C compiler (default: cc, or clang on Windows), GO
@@ -83,7 +83,9 @@ lib() {
     "$(lib "$out/libdeflate" "*deflate")" "$(lib "$out/zlib-ng" "*z*-ng")"
 
 "$cc" -O2 -o "$out/decode_ref$exe" "$root/bench/decode_ref.c" \
-    -I"$out/src/zstd/lib" "$(lib "$out/zstd/lib" "*zstd")"
+    -I"$out/src/libdeflate" -I"$out/zlib-ng" -I"$out/src/zstd/lib" \
+    "$(lib "$out/libdeflate" "*deflate")" "$(lib "$out/zlib-ng" "*z*-ng")" \
+    "$(lib "$out/zstd/lib" "*zstd")"
 
 "$go" build -C "$root/bench/klauspost" -o "$out/klauspost$exe" .
 
@@ -97,4 +99,5 @@ if [ ! -f "$out/corpus/dickens" ]; then
     unzip -q -o "$out/silesia.zip" -d "$out/corpus"
 fi
 python3 "$root/bench/logs.py" "$out/corpus/logs.json" 16000000
+python3 "$root/bench/logs.py" "$out/corpus/logs.otlp" 16000000 otlp
 echo "built $out with Goose $(goose_version)"

@@ -181,6 +181,58 @@ sequence loop's.
 - GCC 16 in place of clang is 5 percent slower on the log lines and 6 on `webster`, the
   same way.
 
+### gzip decoding
+
+2026-12-24, task 010. macOS 27.3, Goose `v2026.6`, `goose build` defaults (`-O2`) with Apple
+clang 21.0.0 (`clang-2100.5.3.3`), against libdeflate v1.26's
+`libdeflate_gzip_decompress` and zlib-ng 2.3.3's `zng_inflate` in one call, CMake `Release`
+builds with their default options. `FORMAT=gzip bench/decode.sh`: zlib-ng wrote the
+members, and every decoder checks each one's CRC-32. `logs.json` is 16 MB of made-up JSON
+log lines, and `logs.otlp` 16 MB of the same lines as OTLP protobuf records, both in members
+of 256 KB; the others are one member each. MB/s of content, the median of 20 runs, one
+decoder's after the other's; ratio is the members' share of the content. Load average 6 to
+8, from other work.
+
+| Content | Level | Ratio | goose | libdeflate | zlib-ng | goose / libdeflate |
+|---|---:|---:|---:|---:|---:|---:|
+| logs.json | 1 | 0.315 | 1,153 | 1,293 | 782 | 0.89 |
+| logs.json | 6 | 0.197 | 1,228 | 1,375 | 843 | 0.89 |
+| logs.json | 9 | 0.207 | 1,345 | 1,418 | 852 | 0.95 |
+| logs.otlp | 1 | 0.353 | 1,176 | 1,280 | 780 | 0.92 |
+| logs.otlp | 6 | 0.297 | 1,215 | 1,340 | 827 | 0.91 |
+| logs.otlp | 9 | 0.292 | 1,222 | 1,338 | 836 | 0.91 |
+| dickens | 6 | 0.382 | 877 | 897 | 564 | 0.98 |
+| webster | 6 | 0.294 | 1,014 | 1,071 | 644 | 0.95 |
+| xml | 6 | 0.128 | 2,034 | 2,393 | 1,340 | 0.85 |
+| x-ray | 6 | 0.741 | 431 | 477 | 310 | 0.90 |
+
+Apple's zlib 1.2.12, which macOS programs link, gave 1,284 MB/s on `logs.json`, 1,257 on
+`logs.otlp`, 859 on `dickens`, 984 on `webster`, 2,076 on `xml`, and 457 on `x-ray` at
+level 6, the median of 9 runs of a C program outside this repository.
+
+Three changes to the first version made most of the rate, from 918 to 1,228 MB/s on
+`logs.json` at level 6. Each figure is that file's median of 9 to 25 runs, in one session:
+
+- Looking up the next symbol before the match's copy, 918 to 1,081.
+- A bit buffer refilled from where the last load ended, with that look-up before the refill,
+  to 1,198. Loading at the next bit's position instead makes each load wait for the
+  last symbol's length.
+- Copying 32 bytes of a match at once, where 16 came first, to 1,249.
+
+GCC 16 in place of clang is 9 to 17 percent slower: 1,092 MB/s on `logs.json`, 1,079 on
+`logs.otlp`, 725 on `dickens`, and 1,849 on `xml` at level 6, the median of 15 runs. Its
+rate on `logs.json` was 967 while it called `load64` rather than inlining it.
+
+Inputs made to take the most time for their size, against Apple's zlib, the median of 9 and
+of 5 runs:
+
+| Input | Bytes | Content | goose | zlib |
+|---|---:|---:|---:|---:|
+| 300,000 dynamic blocks of 92 bits, each only its end | 3.5 MB | none | 193 ms | 197 ms |
+| 100,000 dynamic blocks with codes of 1 to 15 bits, the same | 3.0 MB | none | 99 ms | 113 ms |
+| 200,000 empty members | 4.0 MB | none | 2 ms | 9 ms |
+| Zeros at level 9 | 62 KB | 64 MB | 16 ms | 12 ms |
+
 ## AMD Ryzen 7 5800X3D, Windows
 
 - AMD Ryzen 7 5800X3D (Zen 3, 8 cores, 16 threads,

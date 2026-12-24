@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Checks the encoder's output against gzip, zstd, and Python's zlib and
-compression.zstd, and zstd's against the package's own decoder too.
+compression.zstd, and gzip's and zstd's against the package's own decoders too.
 
 Runs build/encode (test/encode.goose) on each input in each format and at each
 level, one-shot and streamed, and fails on the first output that doesn't
@@ -13,7 +13,7 @@ dynamic code of exactly 15. An input whose statistics change must take each of
 zstd's sequence table modes, built and repeated ones among them. Then a fuzz run
 of random inputs, levels, and plans, seeded for repeatability.
 
-Every zstd output also goes through build/decode (test/decode.goose), which
+Every gzip and zstd output also goes through build/decode (test/decode.goose), which
 must give the input back within a limit of its exact size.
 
     scripts/roundtrip.py [ENCODE] [--decode DECODE] [--levels 0,1,2,6,9]
@@ -225,15 +225,15 @@ class Failure(Exception):
 ERRORS = ["None", "Truncated", "Damaged", "TooLarge", "Dictionary", "Unsupported"]
 
 
-def decode_all(decode, frames, tmp):
-    """Runs test/decode.goose once on (frame, limit) pairs, and returns each
+def decode_all(decode, fmt, frames, tmp):
+    """Runs test/decode.goose once on (input, limit) pairs, and returns each
     one's error by name and its content."""
     src = os.path.join(tmp, "frames")
     dst = os.path.join(tmp, "contents")
     with open(src, "wb") as f:
         for frame, limit in frames:
             f.write(struct.pack("<qq", len(frame), limit) + frame)
-    p = subprocess.run([decode, src, dst], capture_output=True, text=True)
+    p = subprocess.run([decode, fmt, src, dst], capture_output=True, text=True)
     if p.returncode != 0:
         raise Failure(f"decode exited {p.returncode}: {p.stderr.strip()}")
     with open(dst, "rb") as f:
@@ -250,11 +250,11 @@ def decode_all(decode, frames, tmp):
 
 
 class OwnDecoder:
-    """Holds zstd outputs and what they were made of, and decodes them with the
-    package's decoder many at a time."""
+    """Holds gzip or zstd outputs and what they were made of, and decodes them
+    with the package's decoder many at a time."""
 
-    def __init__(self, decode, tmp):
-        self.decode, self.tmp = decode, tmp
+    def __init__(self, decode, fmt, tmp):
+        self.decode, self.fmt, self.tmp = decode, fmt, tmp
         self.held, self.size = [], 0
 
     def add(self, frame, data, name):
@@ -265,7 +265,7 @@ class OwnDecoder:
 
     def flush(self):
         held, self.held, self.size = self.held, [], 0
-        results = decode_all(self.decode, [(f, len(d)) for f, d, _ in held], self.tmp)
+        results = decode_all(self.decode, self.fmt, [(f, len(d)) for f, d, _ in held], self.tmp)
         for (_, data, name), (err, got) in zip(held, results):
             if err != "None" or got != data:
                 sys.exit(f"FAIL {name}: the package's decoder: {err}, {len(got)} "
@@ -306,6 +306,7 @@ def check(encode, own, fmt, level, data, plan, tmp, limit=None):
         p = subprocess.run(["gzip", "-dc", path], capture_output=True)
         if p.returncode != 0 or p.stdout != data:
             raise Failure(f"gzip -dc: exit {p.returncode}, {len(p.stdout)} bytes")
+        own["gzip"].add(out, data, f"gzip level {level}, {len(data)} bytes, plan {str(plan)[:40]}")
     for consumed, produced in flushes:
         d = zlib.decompressobj(WBITS[fmt])
         part = d.decompress(out[:produced])
@@ -328,7 +329,7 @@ def check_zstd(encode, own, level, data, plan, tmp, limit=None):
         raise Failure(f"compression.zstd: {e}")
     if got != data:
         raise Failure(f"compression.zstd gave {len(got)} bytes, not the {len(data)} in")
-    own.add(out, data, f"zstd level {level}, {len(data)} bytes, plan {str(plan)[:40]}")
+    own["zstd"].add(out, data, f"zstd level {level}, {len(data)} bytes, plan {str(plan)[:40]}")
     if plan is None:
         p = subprocess.run(["zstd", "-dcq", path], capture_output=True)
         if p.returncode != 0 or p.stdout != data:
@@ -508,7 +509,7 @@ def main():
     runs += [("zstd", level) for level in zlevels]
     cases = 0
     with tempfile.TemporaryDirectory() as tmp:
-        own = OwnDecoder(args.decode, tmp)
+        own = {fmt: OwnDecoder(args.decode, fmt, tmp) for fmt in ("gzip", "zstd")}
         for name, data, limit, zlimit in inputs():
             for fmt, level in runs:
                 lim = (level_limit(zlimit, level, ZSTD_STRONG_LEVEL) if fmt == "zstd"
@@ -549,7 +550,8 @@ def main():
                 sys.exit(f"FAIL fuzz {i} (seed {args.seed}), {fmt}, level {level}, "
                          f"{n} bytes, plan {plan!r}: {e}")
             cases += 1
-        own.flush()
+        for decoder in own.values():
+            decoder.flush()
     print(f"roundtrip: {cases} cases ok")
 
 

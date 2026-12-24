@@ -1,0 +1,20 @@
+nothing: DecodeError.Truncated
+zstd: DecodeError.Damaged
+another method: DecodeError.Unsupported
+a reserved flag: DecodeError.Unsupported
+a wrong checksum: DecodeError.Damaged
+a wrong size: DecodeError.Damaged
+a byte after the member: DecodeError.Damaged
+a reserved block type: DecodeError.Damaged
+a stored block's wrong length: DecodeError.Damaged
+a distance before the start: DecodeError.Damaged
+a length that stands for nothing: DecodeError.Damaged
+a distance that stands for nothing: DecodeError.Damaged
+too many literal codes: DecodeError.Damaged
+too many distance codes: DecodeError.Damaged
+an over-subscribed code: DecodeError.Damaged
+an incomplete code: DecodeError.Damaged
+a bomb: DecodeError.TooLarge
+the block's type: 2
+parts that are truncated: 94
+changed bytes that give an error: 22438 of 23970

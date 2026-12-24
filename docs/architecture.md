@@ -15,8 +15,8 @@ hashing, bit-packing, and Huffman tables, the byte work Goose is meant to do wel
 those C libraries, with klauspost/compress in Go, are what the encoders are benchmarked
 against, in `bench/`.
 
-It decodes zstd, for data a program stored compressed, and nothing else: goose-http
-doesn't decode request bodies.
+It decodes zstd, for data a program stored compressed, and gzip, for request bodies that
+clients send compressed.
 
 ## Formats and the API
 
@@ -89,23 +89,48 @@ be held per connection:
   sequence code takes whichever table codes the block in the fewest bits: one built
   from the block, the predefined one, an RLE table, or the last block's, repeated.
 
-## Decoding zstd
+## Decoding
 
-`compress::zstd_decompress(data, out, limit)` decodes whole frames from one buffer into
-another, so the output it has written is also the window that matches copy from. It
-reads its input as hostile:
+`compress::gzip_decompress(data, out, limit)` and `compress::zstd_decompress(data, out,
+limit)` decode whole members or frames from one buffer into another, so the output they
+have written is also the window that matches copy from. They read their input as hostile:
 
-- **The limit bounds the output, whatever a frame claims.** A frame whose header gives a
-  size over the limit is refused before anything is written. `out` grows a block at a
-  time, by at most 128 KB, as blocks arrive, so a false size allocates nothing, and a
-  frame that gives none stops at the limit.
+- **The limit bounds the output, whatever the input claims.** A zstd frame whose header
+  gives a size over the limit is refused before anything is written. `out` grows a step
+  at a time, by at most 128 KB for zstd and 64 KB for gzip, as content arrives, so a false
+  size allocates nothing, and input that gives none stops at the limit. A gzip member's
+  size comes after its content, and is only checked against it.
 - **Every length is checked against what holds it**: blocks against the input and the
-  block maximum, literals against the block, a match's offset against what the frame has
-  decoded, and each bitstream against its exact end. Goose's bounds checks stay on
+  block maximum, literals against the block, a match's offset against what the frame or
+  member has decoded, and each bitstream against its end. Goose's bounds checks stay on
   behind these, so a mistake in them would end the program rather than read or write
   out of bounds.
 - **Any error leaves `out` as it was**, so a caller can't take part of a damaged frame
   for its content. What's wrong is one of five `DecodeError` values.
+
+### gzip
+
+DEFLATE is read forwards through a buffer of 64 bits, refilled with loads of 8 bytes. The
+member's trailer is 8 bytes and follows every part of its stream, so near the end of the
+input a load that starts at the next bit always fits, or the input is truncated: there's
+no separate loop for the last symbols.
+
+Literal and length codes are looked up in a table of 2^11 entries, and distances in one of
+2^8, with second tables for longer codes. An entry holds the symbol's base value and how
+many bits it takes with its extra bits, so a symbol is one look-up. Output is checked once
+a round, of up to two literals and a match, against room that ends 292 bytes before the
+array's: content over the limit is found within a round, and cut off.
+
+The decoder refuses the codes zlib does: one whose lengths take more codes than there are,
+and one that leaves bits without a meaning, but for a single code of 1 bit, or no
+distance code at all.
+
+An input can make the decoder work without giving content. Each dynamic block builds its
+tables, and the smallest takes 12 bytes, so 1 MB of them takes about 55 ms on an M1 Pro,
+as it does in zlib ([results](results.md#gzip-decoding)). The limit doesn't bound that
+time; the size of the input does.
+
+### zstd
 
 Bitstreams are read backwards by a position counted in bits: a load of 8 bytes ending at
 it gives the next 56 bits or more, with no buffer to refill. A frame's headers always

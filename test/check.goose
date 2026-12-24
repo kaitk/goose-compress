@@ -80,6 +80,13 @@ fn raw(data: const u8[:], level: i64) -> u8[>..] {
     return out;
 }
 
+// gzip, one-shot.
+fn gzip(data: const u8[:], level: i64) -> u8[>..] {
+    var out: u8[>..] = [];
+    compress::compress(data, out, compress::GZIP, level);
+    return out;
+}
+
 // zstd, one-shot.
 fn zstd(data: const u8[:], level: i64 = 1) -> u8[>..] {
     var out: u8[>..] = [];

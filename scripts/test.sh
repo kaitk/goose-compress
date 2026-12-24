@@ -4,7 +4,8 @@
 # test/<area>/ (test/run_tests.py, which reports all of its failures), then
 # test/encode.goose and test/decode.goose built with goose build, the encoder's
 # output checked against gzip, zstd, and Python's zlib (scripts/roundtrip.py),
-# and the zstd decoder's against libzstd (scripts/decode.py).
+# and the decoders' against libzstd (scripts/decode.py) and zlib
+# (scripts/decode_gzip.py).
 #
 # GOOSE or GOOSE_COMMIT names the compiler (default: the pinned release,
 # scripts/goose.sh), and CC the C compiler for goose build (default: the one
@@ -46,3 +47,6 @@ python3 "$root/scripts/roundtrip.py" "$root/build/encode$exe" --decode "$root/bu
 
 step "decode.py"
 python3 "$root/scripts/decode.py" "$root/build/decode$exe"
+
+step "decode_gzip.py"
+python3 "$root/scripts/decode_gzip.py" "$root/build/decode$exe"

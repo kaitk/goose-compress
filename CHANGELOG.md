@@ -5,6 +5,12 @@ What each tag adds. Earlier tags are described by their commits and
 
 ## Unreleased
 
+- `compress::gzip_decompress(data, out, limit)` decodes gzip members, for bodies that
+  clients send compressed. It appends at most `limit` bytes, checks each member's CRC-32
+  and size, and answers with a `compress::DecodeError`, as `zstd_decompress` does. On an
+  M1 Pro, log lines as JSON and as OTLP run at 1.2 to 1.3 GB/s, 0.89 to 0.95 of
+  libdeflate's rate, and four Silesia files at 0.4 to 2.0 GB/s, 0.85 to 0.98 of it
+  ([results](docs/results.md#gzip-decoding)).
 - `compress::zstd_decompress(data, out, limit)` decodes zstd frames: any that RFC 8878
   describes but those that need a dictionary, with the checksum checked. It appends at
   most `limit` bytes, and says what was wrong as a `compress::DecodeError`, with `out`

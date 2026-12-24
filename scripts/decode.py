@@ -129,7 +129,8 @@ def main():
     def run(batch):
         """Checks (name, frame, limit, error, content) cases."""
         nonlocal cases
-        results = decode_all(args.decode, [(f, limit) for _, f, limit, _, _ in batch], tmp)
+        results = decode_all(args.decode, "zstd",
+                             [(f, limit) for _, f, limit, _, _ in batch], tmp)
         for (name, _, _, want, data), (err, got) in zip(batch, results):
             if err != want:
                 raise Failure(f"{name}: {err}, not {want}")
@@ -163,7 +164,8 @@ def main():
                         g[bit >> 3] ^= 1 << (bit & 7)
                         flips.append((bytes(g), 1 << 20, data))
             for (f, _, data), (err, got) in zip(
-                    flips, decode_all(args.decode, [(f, n) for f, n, _ in flips], tmp)):
+                    flips,
+                    decode_all(args.decode, "zstd", [(f, n) for f, n, _ in flips], tmp)):
                 # A changed magic number may be a skippable frame's, and then what
                 # follows isn't one.
                 if got != (data if err == "None" else b""):

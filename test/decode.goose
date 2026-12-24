@@ -1,7 +1,8 @@
-// Decodes many zstd frames for scripts/roundtrip.py and scripts/decode.py, which
-// check the results against what the frames hold and what libzstd says.
+// Decodes many zstd or gzip inputs for scripts/roundtrip.py, scripts/decode.py,
+// and scripts/decode_gzip.py, which check the results against what the inputs
+// hold and what libzstd and zlib say.
 //
-//   decode IN OUT
+//   decode zstd|gzip IN OUT
 //
 // IN holds, for each input, its size and the limit as i64s, then its bytes. OUT
 // gets, for each, a byte for the DecodeError, in the enum's order, the
@@ -12,9 +13,13 @@ import compress from "../";
 
 fn main() {
     let a = args();
-    guard a.len == 3 else { write_stderr("usage: decode IN OUT\n"); exit(2); }
+    guard a.len == 4 && (a[1] == "zstd" || a[1] == "gzip") else {
+        write_stderr("usage: decode zstd|gzip IN OUT\n");
+        exit(2);
+    }
+    let gzip = a[1] == "gzip";
     var data: u8[>..] = [];
-    guard read_file(a[1], data) else { write_stderr("can't read input\n"); exit(1); }
+    guard read_file(a[2], data) else { write_stderr("can't read input\n"); exit(1); }
     var out: u8[>..] = [];
     var at = 0;
     while at < data.len {
@@ -23,7 +28,8 @@ fn main() {
         at += 16;
         let head = out.len;
         for _ in 9 { out.push(0); }
-        let err = compress::zstd_decompress(data[at..at + size], out, limit);
+        let err = if gzip { compress::gzip_decompress(data[at..at + size], out, limit) }
+                  else { compress::zstd_decompress(data[at..at + size], out, limit) };
         out[head] = match err {
             None => 0,
             Truncated => 1,
@@ -36,7 +42,7 @@ fn main() {
         for k in 8 { out[head + 1 + k] = ((n >> (8 * k)) & 255) as! u8; }
         at += size;
     }
-    guard write_file(a[2], out) else { write_stderr("can't write output\n"); exit(1); }
+    guard write_file(a[3], out) else { write_stderr("can't write output\n"); exit(1); }
 }
 
 fn get64(b: const u8[:], at: i64) -> i64 {

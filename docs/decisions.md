@@ -98,6 +98,28 @@ users, is [architecture](architecture.md). Measurements are recorded in
   `checksum.goose`'s buffer, `zstd_seq`'s literals, and the code lengths keep
   `copy_from`
   ([results](results-history.md#the-windows-copies-with-move_from), 2026-12-11).
+- **gzip is decoded too, one-shot and under a limit** (task 010, 2026-12-24). HTTP
+  clients send compressed bodies: the OpenTelemetry Collector compresses with gzip unless
+  told otherwise. This replaces "DEFLATE isn't" (2026-12-22, below), which left it out until
+  something needed it. zlib and raw DEFLATE stay out, since nothing does, as does
+  streaming.
+  - `gzip_decompress` is beside `zstd_decompress`, with its arguments, its `DecodeError`,
+    and what it leaves in `out`. One `decompress(data, out, format, limit)` would build
+    the code of both decoders into every program that needs one of them.
+  - Its error for a reserved flag or a method other than DEFLATE is `Unsupported`: RFC
+    1952 §2.3.1.2 has a decoder refuse such a flag, since a later version may use it for a
+    field.
+  - Bytes after the last member are `Damaged`, as they are after a zstd frame. The `gzip`
+    command ignores them, with a warning unless they're zeros, for tapes and padded files.
+    A request body has neither, and ignoring them would hide a body put together wrongly.
+  - Incomplete Huffman codes are refused as zlib refuses them. RFC 1951 §3.2.7 allows a
+    lone distance code or none; zlib also takes a lone literal code of 1 bit, the end of an
+    empty block. Taking and refusing the same streams lets the tests compare the two
+    input by input.
+- **The gzip decoder is Goose, with no C of its own.** On log lines and OTLP it runs at
+  0.89 to 0.95 of libdeflate's rate, above zlib-ng's
+  ([results](results.md#gzip-decoding)), so there's little for C to gain, and it reads
+  input from anyone (task 010, 2026-12-24).
 - **zstd is decoded too, one-shot and under a limit; DEFLATE isn't.** A program that
   stores data as zstd chunks has to read them back, and check them, without another
   package. This replaces "Encoding only" (2026-10-12), which left decoding out because of
@@ -107,7 +129,7 @@ users, is [architecture](architecture.md). Measurements are recorded in
 - **`zstd_decompress` has a name of its own, a limit without a default, and an enum for
   what went wrong** (task 009, 2026-12-22):
   - It takes no format, since there's one. A `decompress(data, out, format)` can come
-    with a second.
+    with a second. (It didn't: see gzip, above.)
   - The right limit depends on the data, and a default would be the bomb check a caller
     forgets.
   - `TooLarge`, `Truncated`, and `Damaged` are apart because callers act differently on

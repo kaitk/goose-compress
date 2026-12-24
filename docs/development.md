@@ -143,10 +143,12 @@ formatting commit; GitHub reads the file by itself.
    `zstd_decode` and `zstd_decode_errors` check what `zstd_decompress` gives and
    leaves in `out`: round trips of the encoder's output with the limit exact and one byte
    short, one input for each error, a bomb, every prefix of a small frame, and
-   every change of one of its bytes.
+   every change of one of its bytes. `gzip_decode` and `gzip_decode_errors` do the same
+   for `gzip_decompress`.
 3. `goose build` of `test/encode.goose` into `build/encode`, a command that compresses
    a file at a level, one-shot or by a plan of writes and flushes, and of
-   `test/decode.goose` into `build/decode`, which decodes many zstd frames in one run.
+   `test/decode.goose` into `build/decode`, which decodes many zstd or gzip inputs in one
+   run.
 4. `scripts/roundtrip.py`: `build/encode` on each input in gzip, zlib, and raw DEFLATE,
    at levels 0, 1, 2, 6, and 9, and in zstd at levels 1 and 3, one-shot and streamed.
    Each output must decompress to its input through Python's `zlib`, and gzip output
@@ -176,7 +178,7 @@ formatting commit; GitHub reads the file by itself.
    some must repeat the last block's; and the two must take all four table modes
    between them. A fuzz run of 200 random inputs, levels, and plans follows,
    with seed 0; `--levels`, `--zstd-levels`, `--fuzz N`, and `--seed S` change them.
-   Every zstd output also goes through `build/decode`.
+   Every gzip and zstd output also goes through `build/decode`.
 5. `scripts/decode.py`: `build/decode` on frames Python's `compression.zstd`, which is
    libzstd, writes: levels -100 to 22, windows of 1 KB to 128 MB, sizes on each side of the
    format's limits up to 4 MB, one-shot and streamed, with and without the checksum and
@@ -184,6 +186,15 @@ formatting commit; GitHub reads the file by itself.
    content, and `TooLarge` under a limit a byte short. Then inputs that must fail with one
    given error, and frames with one bit changed, which must fail or give the same content.
    About 20,000 cases, in 3 s on the M1 Pro.
+6. `scripts/decode_gzip.py`: `build/decode` on gzip members that Python's `zlib` and the
+   `gzip` command write: levels 0 to 9, every strategy, windows of 512 bytes to 32 KB,
+   sizes on each side of the format's limits up to 3 MB, one-shot and flushed in four ways,
+   with each set of header fields, and up to 1,000 members to an input. Each must give its
+   content under a limit of its size and one more, and `TooLarge` under one less. Then
+   streams the script writes itself: 400 of random codes up to 15 bits, and one for each
+   rule about codes, lengths, and distances, each of which must be taken or refused as
+   `zlib` does. Then every prefix of four small inputs, bombs, and inputs with one bit
+   changed, which must fail where `zlib` fails. About 34,000 cases, in 5 s on the M1 Pro.
 
 ```sh
 scripts/test.sh
@@ -194,9 +205,9 @@ on the M1 Pro and 99 s on the Ryzen under Git Bash, where starting a process cos
 (2026-10-13); 46 s on the M1 Pro with `v2026.1` and `test/run_tests.py` (2026-10-15).
 `encode` is built with `goose build` because `roundtrip.py` runs it 3,880 times.
 
-### Fuzz the decoder
+### Fuzz the decoders
 
-`scripts/fuzz.sh [SECONDS] [SEED]` compares the decoder with libzstd's in one process
+`scripts/fuzz.sh [SECONDS] [SEED]` compares the zstd decoder with libzstd's in one process
 (`test/fuzz_zstd.c`), on frames made with random content, levels, and options, 15 of 16
 of them damaged. It isn't part of `scripts/test.sh`, since it needs libzstd's source,
 which `bench/build.sh` fetches. It runs two builds: one with every bounds check kept,
@@ -211,6 +222,14 @@ Those are, all of them explained (2026-12-22):
 | Huffman streams that end early or late (§4.2.2) | accepts some, in its fast loops, which the checked build turns off | `Damaged` |
 | A window over 2 GB | refuses it | accepts it, within the limit |
 | An empty input, which the script skips | accepts it as no frames | `Truncated` |
+
+With `FORMAT=gzip` it compares the gzip decoder with the system's zlib (`test/fuzz_gzip.c`),
+which on Linux needs zlib's headers, such as `zlib1g-dev`. The members have random content,
+levels, strategies, windows, flushes, and header fields. Damage would mostly show as a wrong
+checksum, whatever the decoder made of it, so where zlib still takes a damaged stream, the
+member gets the checksum of what zlib made of it, and the package must give the same content.
+Any difference in what the two accept fails the run. The last one had none in 1.3 million
+inputs, 240 s for each build on the M1 Pro (2026-12-24, seed 5).
 
 ### Run the tests
 
@@ -298,6 +317,9 @@ push came, so quick pushes would leave commits with no result (2026-12-10).
   writes with libzstd. `bench/decode.sh` runs both and prints a table: 16 MB of
   made-up JSON log lines from `bench/logs.py` in frames of 256 KB at levels 1, 3, 9,
   and 19, and four Silesia files, a frame each, at level 3. `RUNS` and `CHUNK` change it.
+  `FORMAT=gzip` times the gzip decoder against libdeflate's and zlib-ng's, on members that
+  zlib-ng writes: the log lines and the same ones as OTLP protobuf at levels 1, 6, and 9,
+  and the Silesia files at level 6.
 - `json`, from `bench/json.goose`, which times the package's one-shot gzip of a small
   body, as a server compresses each response.
 - `json_ref`, from `bench/json_ref.c`, which times libdeflate's and zlib-ng's one-shot

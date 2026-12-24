@@ -5,32 +5,15 @@ namespace compress;
 
 import std;
 import .checksum;
+import .decode;
 import .deflate;
 import .zstd;
 import .zstd_fse;
 import .zstd_literals;
 
-// Why zstd_decompress gave nothing, or None where it decoded its input whole.
-enum DecodeError {
-    None,
-    // The input ends before its last frame does, or is empty.
-    Truncated,
-    // Not zstd, or it breaks the format, or its checksum or content size
-    // doesn't match what it decodes to.
-    Damaged,
-    // The content is longer than the limit.
-    TooLarge,
-    // A frame needs a dictionary, which this decoder doesn't take.
-    Dictionary,
-    // A frame sets the header bit RFC 8878 reserves for later features.
-    Unsupported,
-}
-
 let ZSTD_MAGIC = 0xFD2FB528;
 // The first of the 16 magic numbers of skippable frames (§3.1.2).
 let ZSTD_SKIP_MAGIC = 0x184D2A50;
-// Copies write 16 bytes at a time, up to this many past what they need.
-let ZSTD_SLACK = 32;
 let ZSTD_HUFF_SIZE = 1 << ZSTD_HUFF_BITS;
 // The longest descriptions hold 255 weights; the last symbol's is worked out.
 let ZSTD_WEIGHTS = 255;
@@ -60,7 +43,7 @@ struct ZstdDecoder {
     // The tables for literal lengths, offsets, and match lengths.
     has_seq: bool = false,
     seq:     SeqTable[3],
-    lits:    u8[ZSTD_BLOCK_MAX + ZSTD_SLACK],
+    lits:    u8[ZSTD_BLOCK_MAX + COPY_SLACK],
 }
 
 // Kept from the first call on, one for each program instance, as compress's.
@@ -170,12 +153,12 @@ fn zstd_frame(d: ZstdDecoder&, data: const u8[:], at0: i64, out: u8[>..]&, base:
         var made = len;
         if kind == ZSTD_COMPRESSED {
             let cap = min(most, room - n);
-            zstd_grow(out, base + n + cap + ZSTD_SLACK);
-            made = zstd_block(d, data[..end], at, out[base..base + n + cap + ZSTD_SLACK], n,
+            grow_to(out, base + n + cap + COPY_SLACK);
+            made = zstd_block(d, data[..end], at, out[base..base + n + cap + COPY_SLACK], n,
                               most, if cap == most { DecodeError.Damaged } else { over });
         } else {
             guard len <= room - n else { return 0, over from zstd_frames; }
-            zstd_grow(out, base + n + len);
+            grow_to(out, base + n + len);
             let to = out[base + n..base + n + len];
             if kind == ZSTD_RAW { to.move_from(data[at..end]); }
             else { for &x in to { x = data[at]; } }
@@ -194,12 +177,8 @@ fn zstd_frame(d: ZstdDecoder&, data: const u8[:], at0: i64, out: u8[>..]&, base:
     return at, n;
 }
 
-fn zstd_grow(out: u8[>..]&, len: i64) {
-    if out.len < len { out.resize(len, 0); }
-}
-
 // Decodes the compressed block (§3.1.1.3) in data[at..] to w[n..], which has
-// ZSTD_SLACK bytes past what the block may fill, and returns its length. It
+// COPY_SLACK bytes past what the block may fill, and returns its length. It
 // has at most `most` literals, and `over` is the error for a longer one.
 fn zstd_block(d: ZstdDecoder&, data: const u8[:], at: i64, w: u8[:], n: i64, most: i64,
               over: DecodeError) -> i64 {
@@ -216,7 +195,7 @@ fn zstd_block(d: ZstdDecoder&, data: const u8[:], at: i64, w: u8[:], n: i64, mos
     }
     if count == 0 {
         guard p == data.len else { zstd_damaged(); }
-        guard n + nlit <= w.len - ZSTD_SLACK else { return 0, over from zstd_frames; }
+        guard n + nlit <= w.len - COPY_SLACK else { return 0, over from zstd_frames; }
         w[n..n + nlit].move_from(d.lits[..nlit]);
         return nlit;
     }
@@ -575,7 +554,7 @@ inline fn bits_mid(w: u64, to: i64, n: i64) -> i64 {
 // position is compared with what bounds it by itself, never as a sum.
 fn zstd_execute(d: ZstdDecoder&, data: const u8[:], from: i64, count: i64, nlit: i64,
                 w: u8[:], n: i64, over: DecodeError) -> i64 {
-    let lits = d.lits[..nlit + ZSTD_SLACK];
+    let lits = d.lits[..nlit + COPY_SLACK];
     let tl .= d.seq[0].e;
     let to .= d.seq[1].e;
     let tm .= d.seq[2].e;
@@ -649,8 +628,8 @@ fn zstd_execute(d: ZstdDecoder&, data: const u8[:], from: i64, count: i64, nlit:
         let m = o + ll;
         let e = m + ml;
         let f = m - off;
-        guard k <= lits.len - ZSTD_SLACK && f >= 0 && f < m else { zstd_damaged(); }
-        guard e <= w.len - ZSTD_SLACK else { return 0, over from zstd_frames; }
+        guard k <= lits.len - COPY_SLACK && f >= 0 && f < m else { zstd_damaged(); }
+        guard e <= w.len - COPY_SLACK else { return 0, over from zstd_frames; }
         copy16(w, o, lits, l);
         if ll > 16 { copy_on(w, o + 16, m, lits, l + 16, k); }
         if off >= 16 {
@@ -666,44 +645,7 @@ fn zstd_execute(d: ZstdDecoder&, data: const u8[:], from: i64, count: i64, nlit:
     d.rep1 = rep1;
     d.rep2 = rep2;
     let left = nlit - l;
-    guard left <= w.len - ZSTD_SLACK - o else { return 0, over from zstd_frames; }
+    guard left <= w.len - COPY_SLACK - o else { return 0, over from zstd_frames; }
     w[o..o + left].move_from(lits[l..nlit]);
     return o + left - n;
-}
-
-inline fn copy16(to: u8[:], at: i64, src: const u8[:], from: i64) {
-    to[at..at + 16].move_from(src[from..from + 16]);
-}
-
-// Copies src[from..] to to[at..end] 32 bytes at a time, and up to 31 past end.
-// src's part ends at `stop` or later, so the test of it, which holds whenever
-// the first does, only shows the analysis the copy is in bounds.
-inline fn copy_on(to: u8[:], at: i64, end: i64, src: const u8[:], from: i64, stop: i64) {
-    var a = at;
-    var b = from;
-    while a < end && b < stop {
-        copy16(to, a, src, b);
-        copy16(to, a + 16, src, b + 16);
-        a += 32;
-        b += 32;
-    }
-}
-
-// Copies the match from w[f..] to w[m..e] where they are fewer than 16 bytes
-// apart, so it repeats what it writes: byte by byte for 16, which then repeat at
-// a multiple of the distance that is 16 or more.
-fn copy_near(w: u8[:], f: i64, m: i64, e: i64) {
-    let off = m - f;
-    let run = w[f..m + 16];
-    for i in 16 { run[off + i] = run[i]; }
-    copy_on(w, m + 16, e, w, m + 16 - OFF_REPEAT[off & 15], e);
-}
-
-let OFF_REPEAT = off_repeat();
-
-// The least multiple of each offset below 16 that is 16 or more.
-fn off_repeat() -> i64[16] {
-    var t: i64[16] = [0; 16];
-    for i in 1..16 { t[i] = (15 + i) / i * i; }
-    return t;
 }

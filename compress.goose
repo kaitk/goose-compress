@@ -6,6 +6,7 @@ namespace compress;
 import std;
 import .checksum;
 import .deflate;
+import .gzip_decode;
 import .zstd;
 import .zstd_decode;
 

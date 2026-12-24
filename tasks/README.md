@@ -52,5 +52,5 @@ DEFLATE and zstd on the Ryzen, aiming for parity with the C libraries or a decis
 proxy to them. Task 002, brotli, waits on a measurement that shows it's needed. See the
 [latest results](../docs/results.md) for the measured gaps. Task 006 moves the build to
 Goose releases; its Windows and Linux test runs remain. Task 008 looks for a `load32`
-that is fast under both clang and gcc. Task 009, the zstd decoder, works; its x86-64 and
-Linux runs remain.
+that is fast under both clang and gcc. Tasks 009 and 010, the zstd
+and gzip decoders, work; their x86-64 and Linux runs remain.
