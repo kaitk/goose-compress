@@ -32,8 +32,8 @@ checksums, and never append more than the caller's limit.
 
 | | Decoding | Notes |
 |---|---|---|
-| 🟢 | zstd | One-shot, with an output limit, on `main` and in no tag yet. No dictionaries and no streaming. |
-| 🟢 | gzip | One-shot, with an output limit, on `main` and in no tag yet. No streaming. |
+| 🟢 | zstd | One-shot, with an output limit. No dictionaries and no streaming. |
+| 🟢 | gzip | One-shot, with an output limit. No streaming. |
 | 🔴 | zlib, raw DEFLATE | Nothing needs them yet. |
 
 | | Feature |
@@ -48,7 +48,7 @@ checksums, and never append more than the caller's limit.
 
 ```goose
 import std;
-import compress from "github.com/kaitk/goose-compress@v0.1.7";
+import compress from "github.com/kaitk/goose-compress@v0.1.8";
 
 fn main() {
     var gz: u8[>..] = [];
@@ -70,7 +70,7 @@ fn main() {
 goose build hello.goose
 ```
 
-The tag `v0.1.7` has everything in the tables above but the decoders. The package
+The tag `v0.1.8` has everything in the tables above. The package
 needs no other package. Its C, in `shim/`, is built through `compress.build` by the C
 compiler `goose build` already uses, and CPUs without a carryless multiply take CRC-32's
 Goose tables ([decisions](docs/decisions.md)).

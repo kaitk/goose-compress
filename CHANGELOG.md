@@ -3,7 +3,10 @@
 What each tag adds. Earlier tags are described by their commits and
 [results history](docs/results-history.md).
 
-## Unreleased
+## v0.1.8 (2026-12-24)
+
+One-shot gzip and zstd decoders, with a limit on their output, for data that may be
+damaged or hostile.
 
 - `compress::gzip_decompress(data, out, limit)` decodes gzip members, for bodies that
   clients send compressed. It appends at most `limit` bytes, checks each member's CRC-32
